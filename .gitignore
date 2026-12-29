@@ -1,0 +1,49 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Testing
+/coverage
+
+# Next.js build output
+/.next/
+/out/
+
+# Production
+/build
+
+# Misc
+.DS_Store
+*.pem
+
+# Local env files
+.env*.local
+.env.deploy
+.env
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Temporary archives
+deploy.zip
+*.zip
+*.tar.gz
+
+# Local database & temporary env files
+*.db
+*.db-journal
+prisma/dev.db
+prisma/*.db-journal
+.env.vercel
+
+# SSH deploy keys
+.ssh_deploy_key*
+*.key
+
+
+.vercel

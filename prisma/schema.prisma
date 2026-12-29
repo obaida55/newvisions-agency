@@ -1,0 +1,233 @@
+// Prisma Schema for New Visions Marketing Agency
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+model Service {
+  id              Int       @id @default(autoincrement())
+  slug            String    @unique
+  title_ar        String
+  title_en        String
+  shortDesc_ar    String
+  shortDesc_en    String
+  fullDesc_ar     String
+  fullDesc_en     String
+  icon            String    // Lucide icon name, e.g. "TrendingUp", "Camera", "Search", etc.
+  features_ar     String    // JSON string array of features
+  features_en     String    // JSON string array of features
+  displayOrder    Int       @default(0)
+  isPublished     Boolean   @default(true)
+  
+  // SEO & GEO fields
+  metaTitle_ar    String?
+  metaTitle_en    String?
+  metaDesc_ar     String?
+  metaDesc_en     String?
+  keywords_ar     String?
+  keywords_en     String?
+  canonicalUrl    String?
+  ogImage         String?
+  tldr_ar         String?
+  tldr_en         String?
+  faqsJson_ar     String?   // JSON string array of { question: string, answer: string }
+  faqsJson_en     String?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  projects        Project[]
+  articles        Article[]
+}
+
+model Project {
+  id              Int       @id @default(autoincrement())
+  slug            String    @unique
+  title_ar        String
+  title_en        String
+  description_ar  String
+  description_en  String
+  challenge_ar    String
+  challenge_en    String
+  solution_ar     String
+  solution_en     String
+  results_ar      String
+  results_en      String
+  
+  serviceId       Int?
+  service         Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  
+  clientName_ar   String
+  clientName_en   String
+  liveUrl         String?
+  thumbnail       String
+  galleryJson     String?   // JSON string array of image URLs
+  isFeatured      Boolean   @default(false)
+  isPublished     Boolean   @default(true)
+  
+  // SEO & GEO fields
+  metaTitle_ar    String?
+  metaTitle_en    String?
+  metaDesc_ar     String?
+  metaDesc_en     String?
+  keywords_ar     String?
+  keywords_en     String?
+  canonicalUrl    String?
+  ogImage         String?
+  tldr_ar         String?
+  tldr_en         String?
+  faqsJson_ar     String?
+  faqsJson_en     String?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model ClientCategory {
+  id           Int      @id @default(autoincrement())
+  name_ar      String
+  name_en      String
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  clients      Client[]
+}
+
+model Client {
+  id              Int             @id @default(autoincrement())
+  name_ar         String
+  name_en         String
+  logoUrl         String
+  industry_ar     String
+  industry_en     String
+  categoryId      Int?
+  category        ClientCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  testimonial_ar  String?
+  testimonial_en  String?
+  clientRole_ar   String?
+  clientRole_en   String?
+  rating          Int             @default(5)
+  isFeatured      Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+}
+
+model Article {
+  id                  Int       @id @default(autoincrement())
+  slug                String    @unique
+  title_ar            String
+  title_en            String
+  content_ar          String
+  content_en          String
+  tldr_ar             String?
+  tldr_en             String?
+  faqsJson_ar         String?   // JSON string array of { question: string, answer: string }
+  faqsJson_en         String?
+  featuredImage       String
+  altText_ar          String
+  altText_en          String
+  category_ar         String
+  category_en         String
+  readingTimeMinutes  Int       @default(5)
+  author_ar           String    @default("فريق نيو فيجنز")
+  author_en           String    @default("New Visions Team")
+  isPublished         Boolean   @default(true)
+  
+  serviceId           Int?
+  service             Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  
+  // SEO & GEO fields
+  metaTitle_ar        String?
+  metaTitle_en        String?
+  metaDesc_ar         String?
+  metaDesc_en         String?
+  keywords_ar         String?
+  keywords_en         String?
+  canonicalUrl        String?
+  ogImage             String?
+  
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model ServiceRequest {
+  id                Int       @id @default(autoincrement())
+  clientName        String
+  phone             String
+  email             String
+  companyName       String?
+  selectedServices  String    // JSON array of service slugs/names
+  budgetRange       String?
+  projectBrief      String
+  status            String    @default("NEW") // NEW | IN_PROGRESS | COMPLETED | ARCHIVED
+  createdAt         DateTime  @default(now())
+}
+
+model ContactMessage {
+  id          Int       @id @default(autoincrement())
+  name        String
+  phone       String?
+  email       String
+  subject     String?
+  message     String
+  status      String    @default("NEW") // NEW | READ | REPLIED | ARCHIVED
+  createdAt   DateTime  @default(now())
+}
+
+model SiteSettings {
+  id                    Int       @id @default(1)
+  agencyName_ar         String    @default("وكالة نيو فيجنز للتسويق الرقمي")
+  agencyName_en         String    @default("New Visions Marketing Agency")
+  tagline_ar            String    @default("نحو آفاق تسويقية ورقمية بلا حدود")
+  tagline_en            String    @default("Elevating Brands Beyond Boundaries")
+  phone                 String    @default("01111072479")
+  whatsapp              String    @default("+201111072479")
+  email                 String    @default("info@newvisions-agency.com")
+  address_ar            String    @default("القاهرة، جمهورية مصر العربية")
+  address_en            String    @default("Cairo, Arab Republic of Egypt")
+  facebookUrl           String?   @default("https://www.facebook.com/newvisions.eg")
+  instagramUrl          String?   @default("https://www.instagram.com/newvisions.eg/")
+  tiktokUrl             String?   @default("https://www.tiktok.com/@newvisions.eg")
+  linkedinUrl           String?   @default("https://linkedin.com/company/newvision")
+  twitterUrl            String?   @default("https://x.com/newvision")
+  metaTitleDefault_ar   String    @default("نيو فيجنز | وكالة التسويق الرقمي والحلول الإبداعية")
+  metaTitleDefault_en   String    @default("New Visions | Creative Marketing & Tech Agency")
+  metaDescDefault_ar    String    @default("وكالة نيو فيجنز للتسويق الرقمي، التصوير التجاري، تحسين محركات البحث والذكاء الاصطناعي، الهوية البصرية، وصناعة الفيديو وتطوير المواقع.")
+  metaDescDefault_en    String    @default("New Visions Marketing Agency: Performance marketing, commercial photography, SEO & GEO, branding, video production, and high-performance web development.")
+  llmsNotes_ar          String?
+  llmsNotes_en          String?
+  
+  // Advanced SEO & GEO Global Settings
+  geoLatitude           String?   @default("30.0444")
+  geoLongitude          String?   @default("31.2357")
+  geoRegion             String?   @default("EG-C")
+  geoPlacename          String?   @default("Cairo, Egypt")
+  geoCountry            String?   @default("EG")
+  targetLocations       String?   @default("القاهرة, الجيزة, الإسكندرية, الرياض, دبي, الشرق الأوسط")
+  targetKeywords_ar     String?   @default("وكالة تسويق رقمي, إعلانات ممولة, تصوير تجاري, هوية بصرية, سيو ومحركات بحث")
+  targetKeywords_en     String?   @default("digital marketing agency cairo, seo agency egypt, branding studio, video production")
+  googleSiteVerification String?
+  schemaOrgType         String?   @default("ProfessionalService")
+  serviceAreaJson       String?   @default("[\"Egypt\", \"Saudi Arabia\", \"United Arab Emirates\", \"MENA\"]")
+  ogDefaultImage        String?   @default("/assets/images/og-cover.webp")
+  
+  updatedAt             DateTime  @updatedAt
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  username      String?   @unique
+  email         String    @unique
+  name          String?   // Display Name
+  firstName     String?
+  lastName      String?
+  website       String?
+  bio           String?
+  passwordHash  String
+  role          String    @default("ADMIN") // ADMIN | EDITOR | AUTHOR | SEO_SPECIALIST
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
