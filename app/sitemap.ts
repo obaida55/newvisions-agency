@@ -1,28 +1,12 @@
 import { MetadataRoute } from "next";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
+import { SITE_URL } from "@/lib/brand";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://newvisions-agency.com";
-
-  let services: Array<{ slug: string; updatedAt: Date }> = [];
-  let articles: Array<{ slug: string; updatedAt: Date }> = [];
-
-  try {
-    [services, articles] = await Promise.all([
-      prisma.service.findMany({
-        where: { isPublished: true },
-        select: { slug: true, updatedAt: true },
-      }),
-      prisma.article.findMany({
-        where: { isPublished: true },
-        select: { slug: true, updatedAt: true },
-      }),
-    ]);
-  } catch (err) {
-    console.warn("[sitemap DB fallback]:", err);
-  }
+  const baseUrl = SITE_URL;
+  const { services, articles, generatedAt } = await getSiteSnapshot();
 
   const coreRoutes = [
     { path: "", priority: 1.0, changeFrequency: "daily" as const },
@@ -37,14 +21,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   const sitemapEntries: MetadataRoute.Sitemap = [];
-  const now = new Date();
+  const lastModDefault = generatedAt ? new Date(generatedAt) : new Date();
 
   const buildUrl = (locale: "en" | "ar", routePath: string) =>
     locale === "en"
       ? `${baseUrl}${routePath || "/"}`
       : `${baseUrl}/ar${routePath}`;
 
-  // 1. Core Pages (English at clean root, Arabic at /ar)
   for (const route of coreRoutes) {
     const enUrl = buildUrl("en", route.path);
     const arUrl = buildUrl("ar", route.path);
@@ -52,7 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const locale of ["en", "ar"] as const) {
       sitemapEntries.push({
         url: locale === "en" ? enUrl : arUrl,
-        lastModified: now,
+        lastModified: lastModDefault,
         changeFrequency: route.changeFrequency,
         priority: route.priority,
         alternates: {
@@ -65,14 +48,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  // 2. Services Detail Pages
   for (const s of services) {
     const enUrl = buildUrl("en", `/services/${s.slug}`);
     const arUrl = buildUrl("ar", `/services/${s.slug}`);
+    const mod = s.updatedAt ? new Date(s.updatedAt) : lastModDefault;
     for (const locale of ["en", "ar"] as const) {
       sitemapEntries.push({
         url: locale === "en" ? enUrl : arUrl,
-        lastModified: s.updatedAt,
+        lastModified: mod,
         changeFrequency: "weekly",
         priority: 0.85,
         alternates: {
@@ -85,14 +68,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  // 3. Articles Detail Pages
   for (const a of articles) {
     const enUrl = buildUrl("en", `/articles/${a.slug}`);
     const arUrl = buildUrl("ar", `/articles/${a.slug}`);
+    const mod = a.updatedAt ? new Date(a.updatedAt) : lastModDefault;
     for (const locale of ["en", "ar"] as const) {
       sitemapEntries.push({
         url: locale === "en" ? enUrl : arUrl,
-        lastModified: a.updatedAt,
+        lastModified: mod,
         changeFrequency: "weekly",
         priority: 0.8,
         alternates: {

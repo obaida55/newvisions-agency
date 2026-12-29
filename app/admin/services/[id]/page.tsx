@@ -1,7 +1,8 @@
 import React from "react";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
+import AdminAccessDenied from "@/components/admin/AdminAccessDenied";
 import ServiceEditForm from "@/components/admin/ServiceEditForm";
 
 interface PageProps {
@@ -9,9 +10,12 @@ interface PageProps {
 }
 
 export default async function AdminServiceDetailPage({ params }: PageProps) {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
+  }
+  if (!["ADMIN", "EDITOR", "SEO_SPECIALIST"].includes(user.role)) {
+    return <AdminAccessDenied message="تعديل الخدمات متاح للمدير والمحرر وأخصائي السيو فقط." />;
   }
 
   const { id } = await params;

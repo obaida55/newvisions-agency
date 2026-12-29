@@ -1,7 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
 import ProjectsFilter from "@/components/projects/ProjectsFilter";
 import { ArrowUpRight, Award, Compass, Zap } from "lucide-react";
 import {Locale, localePath } from "@/lib/dictionary";

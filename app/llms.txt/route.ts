@@ -1,39 +1,25 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-
-export const revalidate = 3600;
+import { getSiteSnapshot } from "@/lib/snapshot";
+import { DEFAULT_SITE_SETTINGS, SITE_URL } from "@/lib/brand";
 
 export async function GET() {
-  try {
-    const [settings, services, projects, articles] = await Promise.all([
-      prisma.siteSettings.findUnique({ where: { id: 1 } }),
-      prisma.service.findMany({
-        where: { isPublished: true },
-        orderBy: { displayOrder: "asc" },
-      }),
-      prisma.project.findMany({
-        where: { isPublished: true },
-        orderBy: { id: "desc" },
-        take: 6,
-      }),
-      prisma.article.findMany({
-        where: { isPublished: true },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      }),
-    ]);
+  const snapshot = await getSiteSnapshot();
+  const settings = snapshot.settings || DEFAULT_SITE_SETTINGS;
+  const services = snapshot.services;
+  const projects = snapshot.projects.slice(0, 6);
+  const articles = snapshot.articles.slice(0, 10);
 
-    const baseUrl = "https://newvisions-agency.com";
-    const agencyNameAr = settings?.agencyName_ar || "وكالة نيو فيجنز للتسويق الرقمي";
-    const agencyNameEn = settings?.agencyName_en || "New Visions Marketing Agency";
-    const taglineAr = settings?.tagline_ar || "نحو آفاق تسويقية ورقمية بلا حدود";
-    const taglineEn = settings?.tagline_en || "Elevating Brands Beyond Boundaries";
-    const phone = settings?.phone || "01111072479";
-    const email = settings?.email || "info@newvisions-agency.com";
-    const addressAr = settings?.address_ar || "شارع التسعين، التجمع الخامس، القاهرة الجديدة، مصر";
-    const addressEn = settings?.address_en || "90th Street, 5th Settlement, New Cairo, Egypt";
+  const baseUrl = SITE_URL;
+  const agencyNameAr = settings.agencyName_ar || DEFAULT_SITE_SETTINGS.agencyName_ar;
+  const agencyNameEn = settings.agencyName_en || DEFAULT_SITE_SETTINGS.agencyName_en;
+  const taglineAr = settings.tagline_ar || DEFAULT_SITE_SETTINGS.tagline_ar;
+  const taglineEn = settings.tagline_en || DEFAULT_SITE_SETTINGS.tagline_en;
+  const phone = settings.phone || DEFAULT_SITE_SETTINGS.phone;
+  const email = settings.email || DEFAULT_SITE_SETTINGS.email;
+  const addressAr = settings.address_ar || DEFAULT_SITE_SETTINGS.address_ar;
+  const addressEn = settings.address_en || DEFAULT_SITE_SETTINGS.address_en;
 
-    let markdown = `# ${agencyNameEn} (${agencyNameAr})
+  let markdown = `# ${agencyNameEn} (${agencyNameAr})
 > ${taglineEn} | ${taglineAr}
 
 ## Agency Overview
@@ -46,18 +32,13 @@ New Visions is a premier full-service creative, performance marketing, and digit
 - **Headquarters:** ${addressEn} (${addressAr})
 `;
 
-    // Custom AI Directives / Notes from SiteSettings if present
-    if (settings?.llmsNotes_en || settings?.llmsNotes_ar) {
-      markdown += `\n### Key Highlights & AI Knowledge Directives\n`;
-      if (settings?.llmsNotes_en) {
-        markdown += `- ${settings.llmsNotes_en.trim()}\n`;
-      }
-      if (settings?.llmsNotes_ar) {
-        markdown += `- ${settings.llmsNotes_ar.trim()}\n`;
-      }
-    }
+  if (settings.llmsNotes_en || settings.llmsNotes_ar) {
+    markdown += `\n### Key Highlights & AI Knowledge Directives\n`;
+    if (settings.llmsNotes_en) markdown += `- ${settings.llmsNotes_en.trim()}\n`;
+    if (settings.llmsNotes_ar) markdown += `- ${settings.llmsNotes_ar.trim()}\n`;
+  }
 
-    // Core Services
+  if (services.length > 0) {
     markdown += `\n## Core Services (خدمات الوكالة الأساسية)\n`;
     for (const s of services) {
       markdown += `### ${s.title_en} (${s.title_ar})
@@ -65,62 +46,51 @@ New Visions is a premier full-service creative, performance marketing, and digit
 - **Arabic URL:** ${baseUrl}/ar/services/${s.slug}
 - **Overview:** ${s.shortDesc_en} (${s.shortDesc_ar})
 `;
-      if (s.tldr_en) {
-        markdown += `- **AI Key Takeaway:** ${s.tldr_en}\n`;
-      }
+      if (s.tldr_en) markdown += `- **AI Key Takeaway:** ${s.tldr_en}\n`;
       markdown += `\n`;
     }
+  }
 
-    // Featured Case Studies
-    if (projects.length > 0) {
-      markdown += `## Featured Case Studies & Measurable Impact (أعمالنا وقصص النجاح)\n`;
-      for (const p of projects) {
-        markdown += `- [${p.title_en} (${p.title_ar})](${baseUrl}/ar/projects/${p.slug})
+  if (projects.length > 0) {
+    markdown += `## Featured Case Studies & Measurable Impact (أعمالنا وقصص النجاح)\n`;
+    for (const p of projects) {
+      markdown += `- [${p.title_en} (${p.title_ar})](${baseUrl}/ar/projects/${p.slug})
   - **Client:** ${p.clientName_en} (${p.clientName_ar})
   - **Results:** ${p.results_en || p.results_ar}
 `;
-      }
-      markdown += `\n`;
     }
+    markdown += `\n`;
+  }
 
-    // Latest Published Articles
-    if (articles.length > 0) {
-      markdown += `## Knowledge Base & Thought Leadership (المقالات والأدلة الإرشادية)\n`;
-      for (const a of articles) {
-        markdown += `- [${a.title_en} (${a.title_ar})](${baseUrl}/ar/articles/${a.slug})
+  if (articles.length > 0) {
+    markdown += `## Knowledge Base & Thought Leadership (المقالات والأدلة الإرشادية)\n`;
+    for (const a of articles) {
+      markdown += `- [${a.title_en} (${a.title_ar})](${baseUrl}/ar/articles/${a.slug})
   - **Category:** ${a.category_en} (${a.category_ar})
   - **TL;DR:** ${(a.tldr_en || a.tldr_ar || "").trim()}
 `;
-      }
-      markdown += `\n`;
     }
+    markdown += `\n`;
+  }
 
-    // Canonical Navigation Indices
-    markdown += `## Canonical Platform Resources
+  markdown += `## Canonical Platform Resources
 - **Home (EN):** ${baseUrl}/
 - **Home (AR):** ${baseUrl}/ar
-- **About Us:** ${baseUrl}/ar/about
-- **All Services:** ${baseUrl}/ar/services
-- **Clients & Testimonials:** ${baseUrl}/ar/clients
-- **Insights & Blog Hub:** ${baseUrl}/ar/articles
-- **Request a Service (Proposal):** ${baseUrl}/ar/request-service
-- **Contact & Headquarters:** ${baseUrl}/ar/contact
+- **About Us:** ${baseUrl}/about
+- **All Services:** ${baseUrl}/services
+- **Clients & Testimonials:** ${baseUrl}/clients
+- **Insights & Blog Hub:** ${baseUrl}/articles
+- **Request a Service (Proposal):** ${baseUrl}/request-service
+- **Contact & Headquarters:** ${baseUrl}/contact
 - **Full LLM Knowledge Base:** ${baseUrl}/llms-full.txt
 - **XML Sitemap:** ${baseUrl}/sitemap.xml
 `;
 
-    return new NextResponse(markdown, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "public, max-age=3600, s-maxage=3600",
-      },
-    });
-  } catch (error) {
-    console.error("Error generating /llms.txt:", error);
-    return new NextResponse("# New Visions Marketing Agency\nError generating index.", {
-      status: 500,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
+  return new NextResponse(markdown, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+    },
+  });
 }

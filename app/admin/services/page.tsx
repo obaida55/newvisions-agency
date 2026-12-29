@@ -2,7 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
+import AdminAccessDenied from "@/components/admin/AdminAccessDenied";
 import ServiceIcon from "@/components/ui/ServiceIcon";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +16,12 @@ import {
 } from "lucide-react";
 
 export default async function AdminServicesListPage() {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
+  }
+  if (!["ADMIN", "EDITOR", "SEO_SPECIALIST"].includes(user.role)) {
+    return <AdminAccessDenied message="إدارة الخدمات متاحة للمدير والمحرر وأخصائي السيو فقط." />;
   }
 
   const services = await prisma.service.findMany({

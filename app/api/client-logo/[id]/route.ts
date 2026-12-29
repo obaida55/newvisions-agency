@@ -47,14 +47,22 @@ export async function GET(
 
     const [, mimeType, base64Data] = match;
     const buffer = Buffer.from(base64Data, "base64");
+    const isSvg = mimeType.toLowerCase().includes("svg");
+
+    const headers: Record<string, string> = {
+      "Content-Type": mimeType,
+      "Content-Length": String(buffer.length),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
+    };
+
+    if (isSvg) {
+      headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    }
 
     return new NextResponse(buffer, {
       status: 200,
-      headers: {
-        "Content-Type": mimeType,
-        "Content-Length": String(buffer.length),
-        "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
-      },
+      headers,
     });
   } catch (err) {
     console.error("Error serving client logo:", err);

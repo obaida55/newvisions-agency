@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 export async function GET(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     let settings = await prisma.siteSettings.findUnique({
       where: { id: 1 },
@@ -29,10 +28,8 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const body = await req.json();
     const {
@@ -108,15 +105,23 @@ export async function PUT(req: NextRequest) {
     });
 
     try {
-      revalidatePath("/", "layout");
-      revalidatePath("/");
-      revalidatePath("/ar");
-      revalidatePath("/contact");
-      revalidatePath("/ar/contact");
       revalidatePath("/admin/settings");
     } catch {}
 
-    return NextResponse.json(updated);
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/contact",
+      "/ar/contact",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      ...updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error updating settings:", error);
     return NextResponse.json({ error: "Failed to update settings" }, { status: 500 });

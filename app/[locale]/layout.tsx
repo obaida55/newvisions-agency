@@ -7,7 +7,7 @@ import Footer from "@/components/layout/Footer";
 import FloatingContactButtons from "@/components/ui/FloatingContactButtons";
 import JsonLd from "@/components/seo/JsonLd";
 import { Locale, localePath } from "@/lib/dictionary";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import { BRAND_NAME_FULL_EN, BRAND_NAME_FULL_AR, DEFAULT_SITE_SETTINGS, SITE_URL } from "@/lib/brand";
 
 const cairo = Cairo({
@@ -32,9 +32,12 @@ export const metadata: Metadata = {
   icons: {
     icon: "/assets/images/logo-transparent.webp",
   },
+  openGraph: {
+    images: ["/assets/images/og-cover.webp"],
+  },
 };
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export async function generateStaticParams() {
   return [{ locale: "ar" }, { locale: "en" }];
@@ -53,34 +56,9 @@ export default async function LocaleLayout({
   const locale: Locale = rawLocale === "ar" ? "ar" : "en";
   const isArabic = locale === "ar";
 
-  let settings: any = null;
-  let services: Array<{
-    slug: string;
-    title_ar: string;
-    title_en: string;
-    shortDesc_ar: string;
-    shortDesc_en: string;
-  }> = [];
-
-  try {
-    [settings, services] = await Promise.all([
-      prisma.siteSettings.findUnique({ where: { id: 1 } }),
-      prisma.service.findMany({
-        where: { isPublished: true },
-        orderBy: { displayOrder: "asc" },
-        select: {
-          slug: true,
-          title_ar: true,
-          title_en: true,
-          shortDesc_ar: true,
-          shortDesc_en: true,
-        },
-      }),
-    ]);
-  } catch (err) {
-    console.warn("[Layout DB Fallback]:", err);
-    settings = DEFAULT_SITE_SETTINGS;
-  }
+  const snapshot = await getSiteSnapshot();
+  const settings = snapshot.settings || DEFAULT_SITE_SETTINGS;
+  const services = snapshot.services;
 
   const baseUrl = SITE_URL;
   const agencyName = isArabic

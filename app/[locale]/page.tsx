@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import ServiceIcon from "@/components/ui/ServiceIcon";
 import InteractiveHero from "@/components/home/InteractiveHero";
 import {
@@ -22,8 +22,6 @@ interface PageProps {
   params: Promise<{ locale: string }>;
 }
 
-export const revalidate = 3600;
-
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
@@ -31,14 +29,7 @@ export async function generateMetadata({
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  let settings: any = null;
-  try {
-    settings = await prisma.siteSettings.findUnique({
-      where: { id: 1 },
-    });
-  } catch (err) {
-    console.warn("[HomePage metadata DB Fallback]:", err);
-  }
+  const { settings } = await getSiteSnapshot();
 
   const title = isAr
     ? settings?.metaTitleDefault_ar || "نيو فيجنز | وكالة التسويق الرقمي والحلول الإبداعية والذكاء الاصطناعي"
@@ -62,7 +53,7 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -73,51 +64,26 @@ export default async function HomePage({ params }: PageProps) {
   const isAr = locale === "ar";
   const dict = getDictionary(locale);
 
-  // Fetch live bilingual data from PostgreSQL (cached via ISR, never reads logoUrl on Home)
-  let services: any[] = [];
-  let projects: any[] = [];
-  let clients: any[] = [];
-  let articles: any[] = [];
+  // Read published content strictly from the JSON snapshot (0 Neon DB reads)
+  const snapshot = await getSiteSnapshot();
+  const serviceById = new Map(snapshot.services.map((s) => [s.id, s]));
+  const services = snapshot.services;
+  const projects = snapshot.projects
+    .filter((p) => p.isFeatured)
+    .slice(0, 6)
+    .map((p) => ({
+      ...p,
+      service: p.serviceId ? serviceById.get(p.serviceId) || null : null,
+    }));
+  const clients = snapshot.clients.filter((c) => c.isFeatured).slice(0, 6);
+  const articles = snapshot.articles.slice(0, 3);
 
-  try {
-    [services, projects, clients, articles] = await Promise.all([
-      prisma.service.findMany({
-        where: { isPublished: true },
-        orderBy: { displayOrder: "asc" },
-      }),
-      prisma.project.findMany({
-        where: { isPublished: true, isFeatured: true },
-        take: 6,
-        include: { service: true },
-        orderBy: { id: "asc" },
-      }),
-      prisma.client.findMany({
-        where: { isFeatured: true },
-        take: 6,
-        orderBy: { id: "asc" },
-        select: {
-          id: true,
-          name_ar: true,
-          name_en: true,
-          clientRole_ar: true,
-          clientRole_en: true,
-          testimonial_ar: true,
-          testimonial_en: true,
-          rating: true,
-        },
-      }),
-      prisma.article.findMany({
-        where: { isPublished: true },
-        take: 3,
-        orderBy: { createdAt: "desc" },
-      }),
-    ]);
-  } catch (err) {
-    console.warn("[HomePage DB Fallback]:", err);
-  }
+  const testimonials = clients.filter((c) =>
+    Boolean(isAr ? c.testimonial_ar : c.testimonial_en)
+  );
 
   return (
-    <div className="relative bg-white text-slate-800 pb-20 overflow-x-clip w-full max-w-full">
+    <div className="relative bg-white text-slate-800 pb-12 sm:pb-16 overflow-x-clip w-full max-w-full">
       {/* Ambient background glows */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-[900px] left-1/4 w-[350px] sm:w-[600px] h-[350px] sm:h-[600px] bg-cobalt/5 rounded-full blur-3xl" />
@@ -129,11 +95,12 @@ export default async function HomePage({ params }: PageProps) {
       {/* ======================================================== */}
       <InteractiveHero locale={locale} />
 
-      <div className="space-y-20">
+      <div className="space-y-12 sm:space-y-14 lg:space-y-16">
         {/* ======================================================== */}
         {/* 2. CLIENT LOGOS & BRAND TICKER                           */}
         {/* ======================================================== */}
-        <section className="relative z-10 border-y border-slate-200/80 bg-slate-50/70 py-6 sm:py-8 backdrop-blur-md mt-16 sm:mt-20 lg:mt-24 overflow-hidden">
+        {clients.length > 0 && (
+        <section className="relative z-10 border-y border-slate-200/80 bg-slate-50/70 py-5 sm:py-6 backdrop-blur-md mt-6 sm:mt-10 overflow-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col md:flex-row items-center justify-between gap-4 md:gap-8">
               <span className="text-cobalt flex items-center gap-2 font-bold text-xs sm:text-sm uppercase tracking-wider shrink-0">
@@ -153,11 +120,13 @@ export default async function HomePage({ params }: PageProps) {
             </div>
           </div>
         </section>
+        )}
 
       {/* ======================================================== */}
       {/* 3. INTERACTIVE 6 CORE SERVICES BENTO-GRID               */}
       {/* ======================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
+      {services.length > 0 && (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 relative z-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ocean/10 border border-ocean/20 text-xs font-bold text-cobalt">
@@ -197,8 +166,11 @@ export default async function HomePage({ params }: PageProps) {
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0A4C95] to-[#0077C8] flex items-center justify-center text-white group-hover:scale-105 transition-transform shadow-md">
                       <ServiceIcon name={service.icon} className="w-6 h-6 text-white" />
                     </div>
-                    <span className="text-xs font-mono text-slate-400 group-hover:text-[#0077C8] transition-colors font-bold">
-                      0{index + 1}
+                    <span
+                      dir="ltr"
+                      className="text-xs font-mono text-slate-400 group-hover:text-[#0077C8] transition-colors font-bold inline-block"
+                    >
+                      {String(index + 1).padStart(2, "0")}
                     </span>
                   </div>
 
@@ -237,11 +209,13 @@ export default async function HomePage({ params }: PageProps) {
           })}
         </div>
       </section>
+      )}
 
       {/* ======================================================== */}
       {/* 4. FEATURED PROJECTS SHOWCASE                            */}
       {/* ======================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
+      {projects.length > 0 && (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 relative z-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-aqua/10 border border-aqua/30 text-xs font-bold text-ocean">
@@ -306,12 +280,13 @@ export default async function HomePage({ params }: PageProps) {
           })}
         </div>
       </section>
+      )}
 
       {/* ======================================================== */}
       {/* 5. WHY NEW VISION (SEO & GEO EXCELLENCE)                 */}
       {/* ======================================================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="glass-panel p-8 sm:p-14 rounded-3xl border border-ocean/20 shadow-[0_10px_40px_-10px_rgba(10,76,149,0.06)] relative overflow-hidden bg-gradient-to-br from-white via-white to-blue-50/40">
+        <div className="glass-panel p-6 sm:p-10 lg:p-12 rounded-3xl border border-ocean/20 shadow-[0_10px_40px_-10px_rgba(10,76,149,0.06)] relative overflow-hidden bg-gradient-to-br from-white via-white to-blue-50/40">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-5">
               <span className="text-xs font-bold text-ocean uppercase tracking-wider block">
@@ -388,7 +363,8 @@ export default async function HomePage({ params }: PageProps) {
       {/* ======================================================== */}
       {/* 6. CLIENTS & TESTIMONIALS SHOWCASE                       */}
       {/* ======================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
+      {testimonials.length > 0 && (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 relative z-10">
         <div className="text-center space-y-2.5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-700">
             <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
@@ -400,7 +376,7 @@ export default async function HomePage({ params }: PageProps) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {clients.map((client) => {
+          {testimonials.map((client) => {
             const name = isAr ? client.name_ar : client.name_en;
             const role = isAr ? client.clientRole_ar : client.clientRole_en;
             const testimonial = isAr ? client.testimonial_ar : client.testimonial_en;
@@ -433,11 +409,13 @@ export default async function HomePage({ params }: PageProps) {
           })}
         </div>
       </section>
+      )}
 
       {/* ======================================================== */}
       {/* 7. LATEST INSIGHTS / ARTICLES SECTION                    */}
       {/* ======================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
+      {articles.length > 0 && (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 relative z-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ocean/10 border border-ocean/20 text-xs font-bold text-cobalt">
@@ -497,12 +475,13 @@ export default async function HomePage({ params }: PageProps) {
           })}
         </div>
       </section>
+      )}
 
       {/* ======================================================== */}
       {/* 8. HIGH-IMPACT BOTTOM CONVERSION BANNER                 */}
       {/* ======================================================== */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="p-8 sm:p-14 rounded-3xl border border-blue-400/30 text-center space-y-6 shadow-[0_20px_50px_rgba(10,76,149,0.28)] relative overflow-hidden bg-gradient-to-r from-[#0A4C95] via-[#0077C8] to-[#18B7E0] text-white">
+        <div className="p-7 sm:p-10 lg:p-12 rounded-3xl border border-blue-400/30 text-center space-y-5 shadow-[0_20px_50px_rgba(10,76,149,0.28)] relative overflow-hidden bg-gradient-to-r from-[#0A4C95] via-[#0077C8] to-[#18B7E0] text-white">
           <div className="max-w-2xl mx-auto space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider block text-white/80">
               {isAr ? "خطوتك القادمة نحو الصعود" : "Your Next Leap"}

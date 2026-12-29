@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { Cairo } from "next/font/google";
 import "@/app/globals.css";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import AdminShell from "@/components/admin/AdminShell";
 import { AdminThemeProvider } from "@/components/admin/AdminThemeProvider";
 
@@ -12,6 +12,8 @@ const cairo = Cairo({
   weight: ["400", "500", "600", "700", "800", "900"],
   display: "swap",
 });
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "لوحة التحكم | وكالة نيو فيجنز للتسويق",
@@ -27,7 +29,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const isAuth = await isAuthenticated();
+  const sessionUser = await getSessionUser();
 
   return (
     <html lang="ar" dir="rtl" className={cairo.variable} suppressHydrationWarning>
@@ -53,8 +55,10 @@ export default async function AdminLayout({
       </head>
       <body className="min-h-screen bg-slate-50 dark:bg-[#000000] text-slate-800 dark:text-zinc-100 font-cairo antialiased selection:bg-[#18B7E0] selection:text-white transition-colors duration-200">
         <AdminThemeProvider>
-          {isAuth ? (
-            <AdminShell>{children}</AdminShell>
+          {sessionUser ? (
+            <AdminShell userRole={sessionUser.role} userName={sessionUser.name}>
+              {children}
+            </AdminShell>
           ) : (
             <div className="w-full min-h-screen bg-slate-50 dark:bg-[#000000]">{children}</div>
           )}

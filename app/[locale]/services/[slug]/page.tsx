@@ -3,8 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
+import { isBlobUrl } from "@/lib/security";
 import ServiceIcon from "@/components/ui/ServiceIcon";
+import JsonLd from "@/components/seo/JsonLd";
+import { safeJsonParse } from "@/lib/security";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -24,23 +27,16 @@ interface PageProps {
   params: Promise<{ locale: string; slug: string }>;
 }
 
-export const revalidate = 3600;
-
 export async function generateStaticParams() {
-  try {
-    const services = await prisma.service.findMany({ select: { slug: true } });
-    const params: { locale: string; slug: string }[] = [];
+  const { services } = await getSiteSnapshot();
+  const params: { locale: string; slug: string }[] = [];
 
-    for (const s of services) {
-      params.push({ locale: "ar", slug: s.slug });
-      params.push({ locale: "en", slug: s.slug });
-    }
-
-    return params;
-  } catch (err) {
-    console.warn("[services/[slug] generateStaticParams fallback]:", err);
-    return [];
+  for (const s of services) {
+    params.push({ locale: "ar", slug: s.slug });
+    params.push({ locale: "en", slug: s.slug });
   }
+
+  return params;
 }
 
 export async function generateMetadata({
@@ -50,12 +46,16 @@ export async function generateMetadata({
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  const service = await prisma.service.findUnique({
-    where: { slug },
-  });
+  const snapshot = await getSiteSnapshot();
+  const service = snapshot.services.find((s) => s.slug === slug) || null;
 
   if (!service) {
-    return { title: "Service Not Found | New Visions" };
+    return {
+      title: isAr ? "تفاصيل الخدمة | نيو فيجنز" : "Service Details | New Visions",
+      openGraph: {
+        images: ["/assets/images/og-cover.webp"],
+      },
+    };
   }
 
   const title = isAr
@@ -79,7 +79,7 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      images: [service.ogImage || "/assets/images/logo-transparent.webp"],
+      images: [service.ogImage || "/assets/images/og-cover.webp"],
     },
   };
 }
@@ -89,35 +89,78 @@ export default async function ServiceDetailPage({ params }: PageProps) {
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  const service = await prisma.service.findUnique({
-    where: { slug },
-    include: {
-      projects: {
-        where: { isPublished: true },
-        take: 3,
-      },
-      articles: {
-        where: { isPublished: true },
-        orderBy: { createdAt: "desc" },
-      },
-    },
-  });
+  const snapshot = await getSiteSnapshot();
+  const serviceRow = snapshot.services.find((s) => s.slug === slug) || null;
+  const snapshotUnavailable = !snapshot.generatedAt && snapshot.services.length === 0;
 
-  if (!service) {
+  if (!serviceRow && snapshotUnavailable) {
+    return (
+      <div className="relative min-h-[60vh] py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-white text-slate-800 flex items-center justify-center">
+        <div className="max-w-xl w-full glass-card p-7 sm:p-10 rounded-3xl border border-slate-200/90 text-center space-y-5 shadow-sm">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-cobalt to-ocean flex items-center justify-center text-white shadow-md">
+            <Compass className="w-7 h-7" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
+            {isAr ? "تفاصيل الخدمة غير متاحة مؤقتاً" : "Service Details Temporarily Unavailable"}
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            {isAr
+              ? "يتم تحديث محتوى الخدمات حالياً. يمكنك العودة لصفحة الخدمات أو طلب استشارة مباشرة وسيتم التواصل معك فوراً."
+              : "Service details are currently updating. You can browse our services overview or request a consultation directly."}
+          </p>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
+            <Link
+              href={localePath(locale, `/request-service?service=${encodeURIComponent(slug)}`)}
+              className="py-3 px-6 rounded-xl font-bold text-sm text-white brand-gradient-bg hover:brand-gradient-bg-hover transition-all shadow-md inline-flex items-center justify-center gap-2"
+            >
+              <Zap className="w-4 h-4 shrink-0" />
+              <span>{isAr ? "اطلب هذه الخدمة الآن" : "Request This Service"}</span>
+            </Link>
+            <Link
+              href={localePath(locale, "/services")}
+              className="py-3 px-6 rounded-xl font-bold text-sm text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors"
+            >
+              {isAr ? "كافة الخدمات" : "All Services"}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!serviceRow) {
     notFound();
   }
+
+  const service = {
+    ...serviceRow,
+    projects: snapshot.projects
+      .filter((p) => p.serviceId === serviceRow.id)
+      .slice(0, 3),
+    articles: snapshot.articles.filter((a) => a.serviceId === serviceRow.id),
+  };
 
   const title = isAr ? service.title_ar : service.title_en;
   const shortDesc = isAr ? service.shortDesc_ar : service.shortDesc_en;
   const fullDesc = isAr ? service.fullDesc_ar : service.fullDesc_en;
   const tldr = isAr ? service.tldr_ar : service.tldr_en;
-  const features: string[] = isAr
-    ? JSON.parse(service.features_ar || "[]")
-    : JSON.parse(service.features_en || "[]");
+  const featuresRaw = safeJsonParse<unknown>(
+    isAr ? service.features_ar : service.features_en,
+    []
+  );
+  const features: string[] = Array.isArray(featuresRaw)
+    ? featuresRaw.filter((f): f is string => typeof f === "string" && f.trim().length > 0)
+    : [];
 
-  const faqsRaw = isAr ? service.faqsJson_ar : service.faqsJson_en;
-  const faqs: { question: string; answer: string }[] = faqsRaw
-    ? JSON.parse(faqsRaw)
+  const faqsRaw = safeJsonParse<unknown>(
+    isAr ? service.faqsJson_ar : service.faqsJson_en,
+    []
+  );
+  const faqs: { question: string; answer: string }[] = Array.isArray(faqsRaw)
+    ? faqsRaw.filter(
+        (f): f is { question: string; answer: string } =>
+          Boolean(f && typeof f === "object" && "question" in f && "answer" in f)
+      )
     : [];
 
   // Construct JSON-LD Schema
@@ -156,12 +199,9 @@ export default async function ServiceDetailPage({ params }: PageProps) {
   const Chevron = isAr ? ChevronLeft : ChevronRight;
 
   return (
-    <div className="relative min-h-screen py-8 sm:py-12 px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
+    <div className="relative min-h-screen py-8 sm:py-10 px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
       {/* Structured Data Script */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
-      />
+      <JsonLd data={schemaData} />
 
       {/* Ambient background glows constrained strictly within boundary */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
@@ -232,7 +272,7 @@ export default async function ServiceDetailPage({ params }: PageProps) {
 
         {/* Full In-Depth Description & Deliverables Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 max-w-full">
-          <div className="lg:col-span-7 glass-card p-5 sm:p-8 rounded-3xl border border-slate-200/90 space-y-5 max-w-full overflow-hidden">
+          <div className={`${features.length > 0 ? "lg:col-span-7" : "lg:col-span-12"} glass-card p-5 sm:p-8 rounded-3xl border border-slate-200/90 space-y-5 max-w-full overflow-hidden`}>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-ocean shrink-0" />
               <span>{isAr ? "تفاصيل واستراتيجية الخدمة" : "Service Strategy & Blueprint"}</span>
@@ -242,23 +282,25 @@ export default async function ServiceDetailPage({ params }: PageProps) {
             </div>
           </div>
 
-          <div className="lg:col-span-5 glass-card p-5 sm:p-8 rounded-3xl border border-slate-200/90 space-y-5 max-w-full overflow-hidden">
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-aqua shrink-0" />
-              <span>{isAr ? "مخرجات ومزايا الخدمة" : "Deliverables & Impact"}</span>
-            </h2>
-            <ul className="space-y-3">
-              {features.map((feat, i) => (
-                <li
-                  key={i}
-                  className="flex items-start gap-3 text-xs sm:text-sm text-slate-700 p-3 rounded-xl bg-slate-50 border border-slate-200/80 font-medium min-w-0"
-                >
-                  <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-ocean flex-shrink-0 mt-0.5" />
-                  <span className="break-words min-w-0 flex-1">{feat}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {features.length > 0 && (
+            <div className="lg:col-span-5 glass-card p-5 sm:p-8 rounded-3xl border border-slate-200/90 space-y-5 max-w-full overflow-hidden">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-aqua shrink-0" />
+                <span>{isAr ? "مخرجات ومزايا الخدمة" : "Deliverables & Impact"}</span>
+              </h2>
+              <ul className="space-y-3">
+                {features.map((feat, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-3 text-xs sm:text-sm text-slate-700 p-3 rounded-xl bg-slate-50 border border-slate-200/80 font-medium min-w-0"
+                  >
+                    <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-ocean flex-shrink-0 mt-0.5" />
+                    <span className="break-words min-w-0 flex-1">{feat}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
         {/* Related Projects Showcase */}
@@ -276,7 +318,7 @@ export default async function ServiceDetailPage({ params }: PageProps) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {service.projects.map((proj) => {
+              {service.projects.map((proj: any) => {
                 const projTitle = isAr ? proj.title_ar : proj.title_en;
                 const projClient = isAr ? proj.clientName_ar : proj.clientName_en;
                 const projResults = isAr ? proj.results_ar : proj.results_en;
@@ -372,7 +414,7 @@ export default async function ServiceDetailPage({ params }: PageProps) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {service.articles.map((art) => {
+              {service.articles.map((art: any) => {
                 const artTitle = isAr ? art.title_ar : art.title_en;
                 const artTldr = isAr ? art.tldr_ar : art.tldr_en;
                 const artCat = isAr ? art.category_ar : art.category_en;
@@ -385,9 +427,10 @@ export default async function ServiceDetailPage({ params }: PageProps) {
                     <div className="space-y-3">
                       <div className="relative w-full h-44 rounded-2xl overflow-hidden bg-slate-100 border border-slate-100">
                         <Image
-                          src={art.featuredImage || "/assets/images/logo-transparent.webp"}
+                          src={art.featuredImage || "/assets/images/og-cover.webp"}
                           alt={artTitle}
                           fill
+                          unoptimized={isBlobUrl(art.featuredImage)}
                           className="object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                         <div className="absolute top-3 start-3 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md text-[11px] font-bold text-[#0A4C95] shadow-xs">

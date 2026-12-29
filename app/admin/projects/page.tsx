@@ -2,14 +2,18 @@ import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
+import AdminAccessDenied from "@/components/admin/AdminAccessDenied";
 import ProjectsTableClient from "@/components/admin/ProjectsTableClient";
 import { Briefcase, Plus } from "lucide-react";
 
 export default async function AdminProjectsListPage() {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
+  }
+  if (!["ADMIN", "EDITOR"].includes(user.role)) {
+    return <AdminAccessDenied message="إدارة المشاريع متاحة للمدير والمحرر فقط." />;
   }
 
   const projects = await prisma.project.findMany({

@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export async function GET(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const [requests, messages] = await Promise.all([
       prisma.serviceRequest.findMany({
@@ -28,10 +26,8 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const { type, id, status } = await req.json();
 
@@ -73,7 +69,7 @@ export async function PATCH(req: NextRequest) {
   } catch (error: any) {
     console.error("Error updating lead status:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to update status" },
+      { error: "Failed to update status" },
       { status: 500 }
     );
   }
@@ -81,10 +77,8 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type");
@@ -122,7 +116,7 @@ export async function DELETE(req: NextRequest) {
   } catch (error: any) {
     console.error("Error deleting lead:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to delete lead" },
+      { error: "Failed to delete lead" },
       { status: 500 }
     );
   }

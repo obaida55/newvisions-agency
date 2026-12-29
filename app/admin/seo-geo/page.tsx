@@ -98,7 +98,10 @@ export default function SeoGeoStudioPage() {
         throw new Error(data.error || "فشل حفظ إعدادات الـ SEO");
       }
 
-      setMessage({ type: "success", text: "تم حفظ إعدادات السيو والـ GEO بنجاح وتحديث خريطة الموقع!" });
+      setMessage({
+        type: data.snapshotWarning ? "error" : "success",
+        text: data.snapshotWarning || data.message || "تم حفظ إعدادات السيو والـ GEO بنجاح وتحديث خريطة الموقع!",
+      });
     } catch (err: any) {
       setMessage({ type: "error", text: err.message || "حدث خطأ أثناء الحفظ" });
     } finally {

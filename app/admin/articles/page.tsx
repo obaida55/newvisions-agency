@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import ArticlesTableClient from "@/components/admin/ArticlesTableClient";
 
 export const dynamic = "force-dynamic";
@@ -15,13 +15,28 @@ import {
 } from "lucide-react";
 
 export default async function AdminArticlesListPage() {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
   }
 
   const articles = await prisma.article.findMany({
     orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      slug: true,
+      title_ar: true,
+      title_en: true,
+      category_ar: true,
+      category_en: true,
+      readingTimeMinutes: true,
+      isPublished: true,
+      createdAt: true,
+      tldr_ar: true,
+      tldr_en: true,
+      faqsJson_ar: true,
+      faqsJson_en: true,
+    },
   });
 
   const publishedCount = articles.filter((a) => a.isPublished).length;

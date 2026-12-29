@@ -133,11 +133,11 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
   };
 
   return (
-    <section className="relative w-full pb-20 sm:pb-28 lg:pb-36 overflow-visible -mt-[73px]">
+    <section className="relative w-full pb-12 sm:pb-16 lg:pb-20 overflow-visible -mt-[73px]">
       {/* ======================================================== */}
-      {/* 1. FULL-WIDTH LUMINOUS CONTAINER WITH 150px CURVED BOTTOM */}
+      {/* 1. FULL-WIDTH LUMINOUS CONTAINER WITH CURVED BOTTOM      */}
       {/* ======================================================== */}
-      <div className="relative w-full bg-gradient-to-b from-[#C7E5FE] via-[#D8EEFE] to-[#BFE3FD] rounded-b-[60px] sm:rounded-b-[90px] lg:rounded-b-[150px] pt-24 sm:pt-28 lg:pt-32 pb-28 sm:pb-36 lg:pb-44 overflow-visible shadow-[0_20px_50px_-15px_rgba(10,76,149,0.12)] border-b border-blue-200/80">
+      <div className="relative w-full bg-gradient-to-b from-[#C7E5FE] via-[#D8EEFE] to-[#BFE3FD] rounded-b-[48px] sm:rounded-b-[80px] lg:rounded-b-[120px] pt-24 sm:pt-24 lg:pt-28 pb-16 sm:pb-24 lg:pb-28 overflow-visible shadow-[0_20px_50px_-15px_rgba(10,76,149,0.12)] border-b border-blue-200/80">
         
         {/* Soft Ambient Radial Lights */}
         <div className="absolute top-0 right-1/4 w-[600px] h-[600px] bg-[#18B7E0]/15 rounded-full blur-[120px] pointer-events-none" />
@@ -150,9 +150,9 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
           {/* ======================================================== */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start relative z-10">
           
-          {/* Primary Massive Headline (~55% width) */}
+          {/* Primary Headline (~55% width, capped to 2-3 lines AR/EN) */}
           <div className="lg:col-span-7">
-            <h1 className="text-4xl sm:text-6xl md:text-7xl lg:text-[80px] xl:text-[88px] font-bold text-[#071A36] leading-[1.2] tracking-normal">
+            <h1 className="text-[30px] sm:text-[42px] md:text-[48px] lg:text-[50px] xl:text-[56px] font-bold text-[#071A36] leading-[1.25] tracking-normal">
               {isAr ? (
                 <>
                   نصنع حضورك الرقمي <br className="hidden sm:inline" />
@@ -172,19 +172,19 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
           </div>
 
           {/* Opposite Column: Pitch Paragraph + Action Row */}
-          <div className="lg:col-span-5 flex flex-col justify-between pt-1 sm:pt-3">
-            <p className="text-slate-600 text-base sm:text-lg lg:text-xl leading-relaxed max-w-[460px] font-medium">
+          <div className="lg:col-span-5 flex flex-col justify-between pt-1">
+            <p className="text-slate-600 text-sm sm:text-base lg:text-lg leading-relaxed max-w-[460px] font-medium">
               {isAr
                 ? "نحو آفاق تسويقية ورقمية بلا حدود. ندمج بين استراتيجيات التسويق بالأداء، الإنتاج المرئي السينمائي، هندسة المواقع السريعة، وتصدر محركات البحث والذكاء الاصطناعي."
                 : "Transform your market presence. We integrate data-driven performance marketing, cinema-grade commercial visuals, bespoke software systems, and AI-driven SEO & GEO dominance."}
             </p>
 
             {/* Actions: Primary Pill CTA + Circular Showcase Button */}
-            <div className="flex items-center gap-5 sm:gap-6 pt-6 sm:pt-8">
+            <div className="flex items-center gap-4 sm:gap-5 pt-5 sm:pt-6">
               {/* Primary Pill Button */}
               <Link
                 href={localePath(locale, "/request-service")}
-                className="group relative inline-flex items-center justify-center rounded-full px-8 sm:px-11 py-4 sm:py-5 text-lg sm:text-xl font-bold text-white bg-gradient-to-r from-[#0A4C95] via-[#0077C8] to-[#18B7E0] hover:opacity-95 shadow-[0_12px_35px_-5px_rgba(10,76,149,0.35)] hover:shadow-[0_18px_45px_-5px_rgba(10,76,149,0.45)] transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0"
+                className="group relative inline-flex items-center justify-center rounded-full px-7 sm:px-9 py-3.5 sm:py-4 text-base sm:text-lg font-bold text-white bg-gradient-to-r from-[#0A4C95] via-[#0077C8] to-[#18B7E0] hover:opacity-95 shadow-[0_12px_35px_-5px_rgba(10,76,149,0.35)] hover:shadow-[0_18px_45px_-5px_rgba(10,76,149,0.45)] transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap"
               >
                 <span>{isAr ? "اطلب خدمتك الآن" : "Start Now"}</span>
                 <ArrowUpRight className="w-5 h-5 ms-2 rtl:rotate-[-90deg] transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" />
@@ -194,9 +194,9 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
               <Link
                 href={localePath(locale, "/clients")}
                 aria-label={isAr ? "معاينة عملائنا" : "View Clients"}
-                className="w-14 h-14 sm:w-[68px] sm:h-[68px] lg:w-[72px] lg:h-[72px] rounded-full bg-white hover:bg-slate-50 border border-blue-200/80 shadow-md flex items-center justify-center text-[#0A4C95] transition-all duration-300 hover:scale-105 group"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white hover:bg-slate-50 border border-blue-200/80 shadow-md flex items-center justify-center text-[#0A4C95] transition-all duration-300 hover:scale-105 group shrink-0"
               >
-                <div className="w-0 h-0 border-y-[8px] sm:border-y-[10px] border-y-transparent border-s-[14px] sm:border-s-[17px] border-s-[#0077C8] ms-1 transition-transform group-hover:scale-110" />
+                <div className="w-0 h-0 border-y-[7px] sm:border-y-[9px] border-y-transparent border-s-[12px] sm:border-s-[15px] border-s-[#0077C8] ms-1 transition-transform group-hover:scale-110" />
               </Link>
             </div>
           </div>
@@ -205,7 +205,7 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
         {/* ======================================================== */}
         {/* 3. INTERACTIVE 6-SERVICE SHUFFLE & SELECTOR BAR          */}
         {/* ======================================================== */}
-        <div className="mt-12 sm:mt-16 relative z-20 flex flex-col items-center gap-4">
+        <div className="mt-8 sm:mt-10 relative z-20 flex flex-col items-center gap-3.5">
           <div className="flex items-center justify-between w-full max-w-4xl px-2">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#0A4C95]">
               <Layers className="w-4 h-4 text-[#18B7E0]" />
@@ -226,7 +226,10 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
               >
                 <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
               </button>
-              <span className="text-xs sm:text-sm font-mono font-bold text-slate-700 min-w-[45px] text-center">
+              <span
+                dir="ltr"
+                className="text-xs sm:text-sm font-mono font-bold text-slate-700 min-w-[45px] text-center inline-block"
+              >
                 {activeIndex + 1} / {services.length}
               </span>
               <button
@@ -272,7 +275,7 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
         {/* 4. 6 PROTRUDING 3D ISOMETRIC CARDS (INTERACTIVE SHUFFLE) */}
         {/* ======================================================== */}
         <div
-          className="relative z-30 w-full max-w-[620px] mx-auto mt-6 sm:mt-8 mb-14 sm:-mb-16 md:-mb-24 lg:-mb-32 flex justify-center"
+          className="relative z-30 w-full max-w-[620px] mx-auto mt-6 sm:mt-8 mb-6 sm:-mb-12 md:-mb-16 lg:-mb-20 flex justify-center"
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         >
@@ -359,7 +362,10 @@ export default function InteractiveHero({ locale }: InteractiveHeroProps) {
                           {isAr ? service.badgeAr : service.badgeEn}
                         </span>
                       </div>
-                      <span className="text-[11px] sm:text-xs font-mono font-bold text-white/80 bg-black/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+                      <span
+                        dir="ltr"
+                        className="text-[11px] sm:text-xs font-mono font-bold text-white/80 bg-black/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full inline-block"
+                      >
                         0{index + 1} / 06
                       </span>
                     </div>

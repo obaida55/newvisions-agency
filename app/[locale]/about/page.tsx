@@ -43,7 +43,7 @@ export async function generateMetadata({
       description: isAr
         ? "قصة وكالة تسويقية وبرمجية رائدة تبني المستقبل وتتصدر نتائج البحث والذكاء الاصطناعي."
         : "A premier creative marketing and technology agency engineered for high-growth brands.",
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -146,7 +146,7 @@ export default async function AboutPage({ params }: PageProps) {
       ];
 
   return (
-    <div className="relative min-h-screen py-16 px-4 sm:px-6 lg:px-8 space-y-20 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
+    <div className="relative min-h-screen py-10 sm:py-12 px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-14 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
       {/* Ambient background glows */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-12 left-1/4 w-[350px] sm:w-[600px] h-[350px] sm:h-[600px] bg-aqua/10 rounded-full blur-3xl" />
@@ -257,7 +257,10 @@ export default async function AboutPage({ params }: PageProps) {
               className="glass-card p-6 sm:p-8 rounded-3xl border border-slate-200/90 hover:border-ocean/40 transition-all duration-300 space-y-4 relative overflow-hidden group"
             >
               <div className="flex items-center justify-between">
-                <span className="text-3xl font-bold text-slate-300 group-hover:text-ocean transition-colors font-mono">
+                <span
+                  dir="ltr"
+                  className="text-3xl font-bold text-slate-300 group-hover:text-ocean transition-colors font-mono inline-block"
+                >
                   {step.num}
                 </span>
                 <span className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-ocean border border-slate-200">

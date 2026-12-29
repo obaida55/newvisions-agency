@@ -25,11 +25,13 @@ export default function ContactForm({ locale }: ContactFormProps) {
     phone: "",
     subject: "",
     message: "",
+    contact_ref_code: "", // honeypot
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [fallbackWhatsappUrl, setFallbackWhatsappUrl] = useState("");
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -44,6 +46,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
     e.preventDefault();
     setIsSubmitting(true);
     setErrorMessage("");
+    setFallbackWhatsappUrl("");
 
     try {
       const res = await fetch("/api/contact", {
@@ -55,6 +58,9 @@ export default function ContactForm({ locale }: ContactFormProps) {
       const data = await res.json();
 
       if (!res.ok) {
+        if (data.whatsappUrl) {
+          setFallbackWhatsappUrl(data.whatsappUrl);
+        }
         throw new Error(
           data.error ||
             (isAr
@@ -70,6 +76,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
         phone: "",
         subject: "",
         message: "",
+        contact_ref_code: "",
       });
     } catch (err: any) {
       setErrorMessage(
@@ -139,12 +146,41 @@ export default function ContactForm({ locale }: ContactFormProps) {
       </div>
 
       {errorMessage && (
-        <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-          {errorMessage}
+        <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold space-y-3">
+          <div>{errorMessage}</div>
+          {fallbackWhatsappUrl && (
+            <a
+              href={fallbackWhatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs shadow-sm transition-all"
+            >
+              <MessageSquare className="w-4 h-4 fill-current" />
+              <span>{isAr ? "أرسل رسالتك مباشرة عبر الواتساب" : "Send Directly on WhatsApp"}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
         </div>
       )}
 
-      <div className="space-y-5">
+      <div className="space-y-5 relative">
+        {/* Honeypot anti-spam field */}
+        <div
+          aria-hidden="true"
+          style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}
+        >
+          <label htmlFor="contact-ref-code">Ref</label>
+          <input
+            id="contact-ref-code"
+            type="text"
+            name="contact_ref_code"
+            tabIndex={-1}
+            autoComplete="off"
+            value={formData.contact_ref_code}
+            onChange={handleChange}
+          />
+        </div>
+
         {/* Name */}
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-2">
@@ -156,6 +192,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
               type="text"
               name="name"
               required
+              maxLength={120}
               value={formData.name}
               onChange={handleChange}
               placeholder={isAr ? "مثال: أحمد محمد" : "e.g. John Doe"}
@@ -176,6 +213,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
                 type="email"
                 name="email"
                 required
+                maxLength={160}
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="name@company.com"
@@ -193,6 +231,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
               <input
                 type="tel"
                 name="phone"
+                maxLength={40}
                 value={formData.phone}
                 onChange={handleChange}
                 placeholder="01111072479"
@@ -210,6 +249,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
           <input
             type="text"
             name="subject"
+            maxLength={180}
             value={formData.subject}
             onChange={handleChange}
             placeholder={
@@ -232,6 +272,7 @@ export default function ContactForm({ locale }: ContactFormProps) {
               name="message"
               required
               rows={4}
+              maxLength={3000}
               value={formData.message}
               onChange={handleChange}
               placeholder={

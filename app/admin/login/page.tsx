@@ -98,7 +98,7 @@ export default function AdminLoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin أو your-email@domain.com"
+                  placeholder="your-email@domain.com"
                   className="w-full ps-10 pe-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0077C8] focus:bg-white transition-all text-start ltr"
                 />
               </div>

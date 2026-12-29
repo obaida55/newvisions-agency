@@ -1,19 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, hashPassword } from "@/lib/auth";
+import { hashPassword, requireAdminAuth } from "@/lib/auth";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const sessionUser = await getSessionUser(req);
-    if (!sessionUser || sessionUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "غير مصرح لك بتعديل المستخدمين" },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const userId = parseInt(id, 10);
@@ -150,7 +145,7 @@ export async function PATCH(
   } catch (error: any) {
     console.error("Error updating user:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to update user" },
+      { error: "Failed to update user" },
       { status: 500 }
     );
   }
@@ -161,13 +156,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const sessionUser = await getSessionUser(req);
-    if (!sessionUser || sessionUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "غير مصرح لك بحذف المستخدمين" },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const userId = parseInt(id, 10);
@@ -189,7 +179,7 @@ export async function DELETE(
   } catch (error: any) {
     console.error("Error deleting user:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to delete user" },
+      { error: "Failed to delete user" },
       { status: 500 }
     );
   }

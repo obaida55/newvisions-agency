@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 interface Params {
@@ -9,10 +11,8 @@ interface Params {
 
 export async function GET(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR", "AUTHOR", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const articleId = parseInt(id, 10);
@@ -37,10 +37,8 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR", "AUTHOR", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const articleId = parseInt(id, 10);
@@ -49,6 +47,16 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const body = await req.json();
+    const badField = findDataUrlField({
+      featuredImage: body.featuredImage,
+      ogImage: body.ogImage,
+    });
+    if (badField) {
+      return NextResponse.json(
+        { error: `ممنوع حفظ صور data URL في الحقل (${badField}). ارفع الصورة عبر Vercel Blob أولاً.` },
+        { status: 400 }
+      );
+    }
     const {
       slug,
       title_ar,
@@ -112,15 +120,29 @@ export async function PUT(req: NextRequest, { params }: Params) {
       },
     });
 
-    revalidatePath("/ar/articles");
-    revalidatePath("/en/articles");
-    revalidatePath("/ar/blog");
-    revalidatePath("/en/blog");
-    revalidatePath(`/ar/articles/${updated.slug}`);
-    revalidatePath(`/en/articles/${updated.slug}`);
-    revalidatePath("/", "layout");
+    try {
+      revalidatePath("/admin/articles");
+    } catch {}
 
-    return NextResponse.json(updated);
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/articles",
+      "/ar/articles",
+      "/blog",
+      "/ar/blog",
+      `/articles/${updated.slug}`,
+      `/ar/articles/${updated.slug}`,
+      "/sitemap.xml",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      ...updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error updating article:", error);
     return NextResponse.json({ error: "Failed to update article" }, { status: 500 });
@@ -129,10 +151,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const articleId = parseInt(id, 10);
@@ -147,14 +167,26 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     try {
       revalidatePath("/admin/articles");
       revalidatePath("/admin");
-      revalidatePath("/ar/articles");
-      revalidatePath("/en/articles");
-      revalidatePath("/ar/blog");
-      revalidatePath("/en/blog");
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json({ success: true, deleted: articleId });
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/articles",
+      "/ar/articles",
+      "/blog",
+      "/ar/blog",
+      "/sitemap.xml",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      deleted: articleId,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error deleting article:", error);
     return NextResponse.json({ error: "Failed to delete article" }, { status: 500 });

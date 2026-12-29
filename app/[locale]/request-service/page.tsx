@@ -1,6 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import RequestServiceForm from "@/components/forms/RequestServiceForm";
 import { Layers, ShieldCheck, Zap, Headphones } from "lucide-react";
 import {Locale, localePath } from "@/lib/dictionary";
@@ -36,7 +36,7 @@ export async function generateMetadata({
       description: isAr
         ? "نموذج طلب خدمة فوري لاستشارة تسويقية وبرمجية مجانية من خبراء نيو فيجنز."
         : "Direct project intake form for a free discovery consultation with New Visions experts.",
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -50,28 +50,8 @@ export default async function RequestServicePage({
   const { service: initialServiceSlug } = await searchParams;
   const isAr = locale === "ar";
 
-  // Fetch 6 core services from Prisma (safe fallback if DB is temporarily unreachable)
-  let services: Array<{
-    slug: string;
-    title_ar: string;
-    title_en: string;
-    icon: string;
-  }> = [];
-
-  try {
-    services = await prisma.service.findMany({
-      where: { isPublished: true },
-      orderBy: { displayOrder: "asc" },
-      select: {
-        slug: true,
-        title_ar: true,
-        title_en: true,
-        icon: true,
-      },
-    });
-  } catch (err) {
-    console.warn("[RequestServicePage DB Fallback]:", err);
-  }
+  // Read published services from JSON snapshot (0 Neon DB reads)
+  const { services } = await getSiteSnapshot();
 
   const formattedServices = services.map((s) => ({
     slug: s.slug,
@@ -80,7 +60,7 @@ export default async function RequestServicePage({
   }));
 
   return (
-    <div className="relative min-h-screen py-12 px-4 sm:px-6 lg:px-8 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
+    <div className="relative min-h-screen py-10 px-4 sm:px-6 lg:px-8 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
       {/* Ambient background glows */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-20 left-1/3 w-[320px] sm:w-[500px] h-[320px] sm:h-[500px] bg-aqua/10 rounded-full blur-3xl pointer-events-none" />

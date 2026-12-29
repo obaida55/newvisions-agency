@@ -1,79 +1,140 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { notifyWhatsAppLead } from "@/lib/whatsappNotification";
+import { buildDirectWhatsAppUrl, notifyWhatsAppLead } from "@/lib/whatsappNotification";
+import {
+  checkRequestRateLimit,
+  cleanText,
+  FIELD_LIMITS,
+  getClientIp,
+  isHoneypotTriggered,
+  isValidEmail,
+} from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { name, phone, email, subject, message } = body;
-
-    // Validate required fields
-    if (!name || typeof name !== "string" || name.trim() === "") {
+    const ip = getClientIp(req);
+    const rateCheck = checkRequestRateLimit(`contact:${ip}`, 5, 10 * 60 * 1000);
+    if (!rateCheck.allowed) {
       return NextResponse.json(
-        { error: "Name is required" },
-        { status: 400 }
+        { error: "Too many requests. Please try again shortly." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+        }
       );
     }
 
-    if (!email && !phone) {
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    }
+
+    // Silent honeypot discard for automated bots
+    if (isHoneypotTriggered(body)) {
+      return NextResponse.json(
+        { success: true, message: "Message sent successfully" },
+        { status: 200 }
+      );
+    }
+
+    const rawName = typeof body.name === "string" ? body.name.trim() : "";
+    const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+    const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const rawSubject = typeof body.subject === "string" ? body.subject.trim() : "";
+    const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
+
+    if (!rawName) {
+      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    }
+    if (rawName.length > FIELD_LIMITS.name) {
+      return NextResponse.json({ error: "Name is too long" }, { status: 400 });
+    }
+    if (!rawEmail && !rawPhone) {
       return NextResponse.json(
         { error: "At least email or phone number is required" },
         { status: 400 }
       );
     }
+    if (rawEmail && !isValidEmail(rawEmail)) {
+      return NextResponse.json({ error: "Please provide a valid email address" }, { status: 400 });
+    }
+    if (rawPhone.length > FIELD_LIMITS.phone) {
+      return NextResponse.json({ error: "Phone number is too long" }, { status: 400 });
+    }
+    if (rawSubject.length > FIELD_LIMITS.subject) {
+      return NextResponse.json({ error: "Subject is too long" }, { status: 400 });
+    }
+    if (!rawMessage) {
+      return NextResponse.json({ error: "Message content is required" }, { status: 400 });
+    }
+    if (rawMessage.length > FIELD_LIMITS.message) {
+      return NextResponse.json({ error: "Message is too long" }, { status: 400 });
+    }
 
-    if (!message || typeof message !== "string" || message.trim() === "") {
+    const name = cleanText(rawName, FIELD_LIMITS.name);
+    const email = cleanText(rawEmail, FIELD_LIMITS.email);
+    const phone = cleanText(rawPhone, FIELD_LIMITS.phone);
+    const subject = cleanText(rawSubject, FIELD_LIMITS.subject) || "General Inquiry";
+    const message = cleanText(rawMessage, FIELD_LIMITS.message);
+
+    const leadPayload = {
+      type: "contact" as const,
+      clientName: name,
+      phone,
+      email,
+      subject,
+      message,
+    };
+
+    // 1. Try persisting to PostgreSQL
+    let dbSaved = false;
+    let savedId: number | undefined;
+    try {
+      const newMessage = await prisma.contactMessage.create({
+        data: { name, phone: phone || null, email, subject, message, status: "NEW" },
+        select: { id: true },
+      });
+      dbSaved = true;
+      savedId = newMessage.id;
+      try {
+        revalidatePath("/admin/leads");
+        revalidatePath("/admin");
+      } catch {}
+    } catch (dbErr) {
+      console.error("[Contact DB Save Error]:", dbErr);
+    }
+
+    // 2. Always attempt WhatsApp notification even if DB save failed
+    const waResult = await notifyWhatsAppLead(leadPayload);
+    const whatsappSent = waResult.ok;
+
+    if (dbSaved || whatsappSent) {
       return NextResponse.json(
-        { error: "Message content is required" },
-        { status: 400 }
+        {
+          success: true,
+          message: "Message sent successfully",
+          id: savedId,
+          dbSaved,
+          whatsappSent,
+        },
+        { status: dbSaved ? 201 : 200 }
       );
     }
 
-    // 1. Persist to PostgreSQL database
-    const newMessage = await prisma.contactMessage.create({
-      data: {
-        name: name.trim(),
-        phone: (phone || "").trim() || null,
-        email: (email || "").trim(),
-        subject: (subject || "").trim() || "General Inquiry",
-        message: message.trim(),
-        status: "NEW",
-      },
-    });
-
-    // 2. Revalidate admin dashboard & leads pages
-    try {
-      revalidatePath("/admin/leads");
-      revalidatePath("/admin");
-    } catch {}
-
-    // 3. Dispatch WhatsApp notification
-    try {
-      await notifyWhatsAppLead({
-        type: "contact",
-        clientName: name.trim(),
-        phone: (phone || "").trim(),
-        email: (email || "").trim(),
-        subject: (subject || "").trim(),
-        message: message.trim(),
-      });
-    } catch (notifErr) {
-      console.error("[WhatsApp Notification Error]:", notifErr);
-    }
-
+    // 3. Both DB & WhatsApp failed -> return error with direct WhatsApp fallback link
     return NextResponse.json(
       {
-        success: true,
-        message: "Message sent successfully",
-        id: newMessage.id,
+        success: false,
+        error: "Unable to send your message automatically right now. Please reach us directly via WhatsApp.",
+        whatsappUrl: buildDirectWhatsAppUrl(leadPayload),
       },
-      { status: 201 }
+      { status: 503 }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error creating contact message:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to send contact message" },
+      { error: "Unable to send your message right now. Please try again later." },
       { status: 500 }
     );
   }

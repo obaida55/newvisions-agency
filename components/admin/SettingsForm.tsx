@@ -105,7 +105,11 @@ export default function SettingsForm({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update settings");
 
-      setSuccessMessage("تم حفظ وتحديث إعدادات الموقع وإعادة توليد الكاش بنجاح!");
+      if (data.snapshotWarning) {
+        setErrorMessage(data.snapshotWarning);
+      } else {
+        setSuccessMessage("تم حفظ وتحديث إعدادات الموقع والنسخة المنشورة بنجاح!");
+      }
       router.refresh();
     } catch (err: any) {
       setErrorMessage(err.message || "حدث خطأ أثناء حفظ الإعدادات");

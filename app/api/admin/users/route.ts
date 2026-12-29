@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, hashPassword } from "@/lib/auth";
+import { getMasterAdminEmail, hashPassword, requireAdminAuth } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   try {
-    const sessionUser = await getSessionUser(req);
-    if (!sessionUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     let users: any[] = [];
     try {
@@ -32,27 +30,32 @@ export async function GET(req: NextRequest) {
       console.warn("[Users Fetch DB Notice]:", dbErr);
     }
 
-    // Include the Master Admin in the listing so it is visible to the owner
-    const masterAdmin = {
-      id: 0,
-      username: "admin",
-      name: "مدير النظام الرئيسي (Master Admin)",
-      firstName: "Master",
-      lastName: "Admin",
-      email: process.env.ADMIN_EMAIL || "admin@newvisions-agency.com",
-      website: "https://newvisions-agency.com",
-      bio: "حساب المدير الرئيسي للنظام والمالك المباشر لوكالة New Visions",
-      role: "ADMIN",
-      isActive: true,
-      createdAt: new Date("2026-01-01T00:00:00.000Z"),
-      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
-      isSystemRoot: true,
-    };
+    // Include the configured Master Admin in the listing if set
+    const configuredAdminEmail = getMasterAdminEmail();
+    const masterAdmin = configuredAdminEmail
+      ? {
+          id: 0,
+          username: "admin",
+          name: "مدير النظام الرئيسي (Master Admin)",
+          firstName: "Master",
+          lastName: "Admin",
+          email: configuredAdminEmail,
+          website: "https://newvisions-agency.com",
+          bio: "حساب المدير الرئيسي للنظام والمالك المباشر لوكالة New Visions",
+          role: "ADMIN",
+          isActive: true,
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+          isSystemRoot: true,
+        }
+      : null;
 
-    const allUsers = [
-      masterAdmin,
-      ...users.filter((u) => u.email !== masterAdmin.email && u.username !== "admin"),
-    ];
+    const allUsers = masterAdmin
+      ? [
+          masterAdmin,
+          ...users.filter((u) => u.email !== masterAdmin.email && u.username !== "admin"),
+        ]
+      : users;
 
     return NextResponse.json({
       success: true,
@@ -66,13 +69,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const sessionUser = await getSessionUser(req);
-    if (!sessionUser || sessionUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "غير مصرح لك بإضافة مستخدمين. هذه الصلاحية للمدير فقط." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN"]);
+    if (auth.response) return auth.response;
 
     const body = await req.json();
     const {
@@ -129,7 +127,8 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (cleanEmail === (process.env.ADMIN_EMAIL || "admin@newvisions-agency.com").toLowerCase().trim()) {
+    const reservedMasterEmail = getMasterAdminEmail();
+    if (reservedMasterEmail && cleanEmail === reservedMasterEmail) {
       return NextResponse.json(
         { error: "هذا البريد الإلكتروني محجوز لحساب المدير الرئيسي للنظام" },
         { status: 400 }
@@ -218,7 +217,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error("Error creating user:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to create user" },
+      { error: "Failed to create user" },
       { status: 500 }
     );
   }

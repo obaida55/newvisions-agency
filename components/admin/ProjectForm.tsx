@@ -110,6 +110,7 @@ export default function ProjectForm({
     try {
       const uploadData = new FormData();
       uploadData.append("file", file);
+      uploadData.append("kind", "project");
 
       const res = await fetch("/api/admin/upload", {
         method: "POST",
@@ -149,6 +150,9 @@ export default function ProjectForm({
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save project");
+      if (data.snapshotWarning) {
+        alert(data.snapshotWarning);
+      }
 
       router.push("/admin/projects");
       router.refresh();
@@ -434,7 +438,7 @@ export default function ProjectForm({
                   <span>رفع صورة جديدة للمشروع</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleFileUpload}
                     className="hidden"
                   />

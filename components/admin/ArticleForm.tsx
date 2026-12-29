@@ -132,6 +132,7 @@ export default function ArticleForm({
     try {
       const uploadData = new FormData();
       uploadData.append("file", file);
+      uploadData.append("kind", "article");
 
       const res = await fetch("/api/admin/upload", {
         method: "POST",
@@ -202,6 +203,9 @@ export default function ArticleForm({
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save article");
+      if (data.snapshotWarning) {
+        alert(data.snapshotWarning);
+      }
 
       router.push("/admin/articles");
       router.refresh();
@@ -463,6 +467,7 @@ export default function ArticleForm({
                   src={formData.featuredImage}
                   alt="Preview"
                   fill
+                  unoptimized
                   className="object-contain"
                 />
               </div>
@@ -486,7 +491,7 @@ export default function ArticleForm({
                   <span>رفع صورة جديدة من جهازك</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleFileUpload}
                     className="hidden"
                   />

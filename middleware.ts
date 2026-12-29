@@ -52,8 +52,13 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // 5. Redirect explicit /en or /en/* permanently (301) to clean root URLs
+  // 5. Redirect explicit /en or /en/* permanently (301) to clean root URLs.
+  // Allow internal rewrites from step 7 straight through without looping.
+  const isInternalRewrite = req.headers.get("x-nv-locale-rewrite") === "1";
   if (pathname === "/en" || pathname.startsWith("/en/")) {
+    if (isInternalRewrite) {
+      return NextResponse.next();
+    }
     const strippedPath = pathname.replace(/^\/en(?=\/|$)/, "") || "/";
     const cleanUrl = new URL(`${strippedPath}${search}`, req.url);
     return NextResponse.redirect(cleanUrl, 301);
@@ -66,9 +71,13 @@ export function middleware(req: NextRequest) {
 
   // 7. Default locale (en): internally rewrite clean URLs (/ -> /en, /services -> /en/services)
   // Returns HTTP 200 OK directly with ZERO redirect (ideal for Google Ads & SEO)
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nv-locale-rewrite", "1");
   const rewriteUrl = req.nextUrl.clone();
   rewriteUrl.pathname = pathname === "/" ? "/en" : `/en${pathname}`;
-  return NextResponse.rewrite(rewriteUrl);
+  return NextResponse.rewrite(rewriteUrl, {
+    request: { headers: requestHeaders },
+  });
 }
 
 export const config = {

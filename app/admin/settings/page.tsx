@@ -1,15 +1,19 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import SettingsForm from "@/components/admin/SettingsForm";
+import AdminAccessDenied from "@/components/admin/AdminAccessDenied";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
+  }
+  if (user.role !== "ADMIN") {
+    return <AdminAccessDenied message="إعدادات الموقع متاحة للمدير (ADMIN) فقط." />;
   }
 
   let settings = await prisma.siteSettings.findUnique({

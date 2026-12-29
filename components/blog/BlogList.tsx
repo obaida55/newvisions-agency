@@ -55,6 +55,19 @@ export default function BlogList({
     return matchesCategory && matchesSearch;
   });
 
+  if (articles.length === 0) {
+    return (
+      <div className="text-center py-14 px-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm">
+        <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+        <p className="text-slate-600 text-sm sm:text-base font-medium">
+          {isAr
+            ? "لا توجد مقالات منشورة حالياً. تصفح خدماتنا أو تواصل معنا لأي استفسار."
+            : "No articles are currently available. Explore our services or reach out anytime."}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div>
       {/* Search and Category Filter Toolbar */}

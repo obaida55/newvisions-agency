@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import ContactForm from "@/components/forms/ContactForm";
+import JsonLd from "@/components/seo/JsonLd";
 import {
   Clock,
   Mail,
@@ -45,7 +46,7 @@ export async function generateMetadata({
       description: isAr
         ? "استشارات تسويقية مخصصة وفرق عمل محترفة لدعم توسع علامتك التجارية."
         : "Tailored growth consultations and full-stack creative execution for your brand.",
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -110,12 +111,9 @@ export default async function ContactPage({ params }: PageProps) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <JsonLd data={jsonLd} />
 
-      <div className="relative min-h-screen bg-slate-50/50 pt-28 pb-24 overflow-x-clip w-full max-w-full">
+      <div className="relative min-h-screen bg-slate-50/50 pt-10 sm:pt-14 pb-14 sm:pb-16 overflow-x-clip w-full max-w-full">
         {/* Ambient background glows */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
           <div className="absolute top-24 start-1/4 w-96 h-96 bg-[#18B7E0]/10 rounded-full blur-3xl" />
@@ -124,7 +122,7 @@ export default async function ContactPage({ params }: PageProps) {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Header */}
-          <div className="text-center max-w-3xl mx-auto mb-16">
+          <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#0077C8]/20 shadow-sm text-xs font-bold text-[#0A4C95] mb-6">
               <MessageSquare className="w-4 h-4 text-[#18B7E0]" />
               <span>

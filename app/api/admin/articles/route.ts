@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 export async function GET(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR", "AUTHOR", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const articles = await prisma.article.findMany({
       orderBy: { createdAt: "desc" },
@@ -22,12 +22,20 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR", "AUTHOR", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const body = await req.json();
+    const badField = findDataUrlField({
+      featuredImage: body.featuredImage,
+      ogImage: body.ogImage,
+    });
+    if (badField) {
+      return NextResponse.json(
+        { error: `ممنوع حفظ صور data URL في الحقل (${badField}). ارفع الصورة عبر Vercel Blob أولاً.` },
+        { status: 400 }
+      );
+    }
     const {
       slug,
       title_ar,
@@ -106,16 +114,28 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Revalidate paths for immediate public update
-    revalidatePath("/ar/articles");
-    revalidatePath("/en/articles");
-    revalidatePath("/ar/blog");
-    revalidatePath("/en/blog");
-    revalidatePath(`/ar/articles/${article.slug}`);
-    revalidatePath(`/en/articles/${article.slug}`);
-    revalidatePath("/", "layout");
+    try {
+      revalidatePath("/admin/articles");
+    } catch {}
 
-    return NextResponse.json(article, { status: 201 });
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/articles",
+      "/ar/articles",
+      "/blog",
+      "/ar/blog",
+      `/articles/${article.slug}`,
+      `/ar/articles/${article.slug}`,
+      "/sitemap.xml",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json(
+      { ...article, snapshotUpdated: snap.snapshotUpdated, snapshotWarning: snap.snapshotWarning },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Error creating article:", error);
     return NextResponse.json({ error: "Failed to create article" }, { status: 500 });

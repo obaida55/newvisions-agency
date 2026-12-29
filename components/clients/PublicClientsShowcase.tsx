@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import { Layers, Users } from "lucide-react";
+import { isBlobUrl } from "@/lib/security";
 
 export interface PublicClientItem {
   id: number;
@@ -41,6 +42,10 @@ export default function PublicClientsShowcase({
     activeCategories.reduce((acc, c) => acc + c.clients.length, 0) +
     uncategorizedClients.length;
 
+  if (totalClients === 0) {
+    return null;
+  }
+
   const renderClientCard = (client: PublicClientItem) => {
     const name = isAr ? client.name_ar : client.name_en;
     const industry = isAr ? client.industry_ar : client.industry_en;
@@ -57,7 +62,7 @@ export default function PublicClientsShowcase({
                 src={client.logoUrl}
                 alt={name}
                 fill
-                unoptimized={client.logoUrl.startsWith("data:")}
+                unoptimized={isBlobUrl(client.logoUrl) || client.logoUrl.startsWith("data:")}
                 sizes="(max-width: 768px) 50vw, 25vw"
                 className="object-contain p-2 filter group-hover:scale-105 transition-transform duration-300"
               />

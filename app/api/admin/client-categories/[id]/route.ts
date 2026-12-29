@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 interface Params {
@@ -9,10 +10,8 @@ interface Params {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const categoryId = parseInt(id, 10);
@@ -59,16 +58,22 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     try {
       revalidatePath("/admin/clients");
-      revalidatePath("/clients");
-      revalidatePath("/ar/clients");
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json(updated);
+    const snap = await publishSnapshotAndRevalidate([
+      "/clients",
+      "/ar/clients",
+    ]);
+
+    return NextResponse.json({
+      ...updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error: any) {
     console.error("Error updating client category:", error);
     return NextResponse.json(
-      { error: error?.message || "فشل تحديث القسم" },
+      { error: "فشل تحديث القسم" },
       { status: 500 }
     );
   }
@@ -76,10 +81,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const categoryId = parseInt(id, 10);
@@ -93,16 +96,23 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 
     try {
       revalidatePath("/admin/clients");
-      revalidatePath("/clients");
-      revalidatePath("/ar/clients");
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json({ success: true, deleted: categoryId });
+    const snap = await publishSnapshotAndRevalidate([
+      "/clients",
+      "/ar/clients",
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      deleted: categoryId,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error: any) {
     console.error("Error deleting client category:", error);
     return NextResponse.json(
-      { error: error?.message || "فشل حذف القسم" },
+      { error: "فشل حذف القسم" },
       { status: 500 }
     );
   }

@@ -1,22 +1,76 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
+
+const CLIENT_LIST_SELECT = {
+  id: true,
+  name_ar: true,
+  name_en: true,
+  logoUrl: true,
+  industry_ar: true,
+  industry_en: true,
+  categoryId: true,
+  category: {
+    select: { id: true, name_ar: true, name_en: true },
+  },
+  testimonial_ar: true,
+  testimonial_en: true,
+  clientRole_ar: true,
+  clientRole_en: true,
+  rating: true,
+  isFeatured: true,
+} as const;
 
 export async function GET(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
+
+    const { searchParams } = new URL(req.url);
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") || "24", 10) || 24));
+    const categoryParam = searchParams.get("categoryId")?.trim() || "";
+    const search = searchParams.get("search")?.trim() || "";
+
+    const where: any = {};
+    if (categoryParam === "UNCATEGORIZED") {
+      where.categoryId = null;
+    } else if (categoryParam && categoryParam !== "ALL") {
+      const catId = parseInt(categoryParam, 10);
+      if (!isNaN(catId)) where.categoryId = catId;
+    }
+    if (search) {
+      where.OR = [
+        { name_ar: { contains: search } },
+        { name_en: { contains: search } },
+        { industry_ar: { contains: search } },
+        { industry_en: { contains: search } },
+      ];
     }
 
-    const clients = await prisma.client.findMany({
-      orderBy: { id: "desc" },
-      include: {
-        category: true,
-      },
+    const [clients, total, uncategorizedCount] = await Promise.all([
+      prisma.client.findMany({
+        where,
+        orderBy: { id: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: CLIENT_LIST_SELECT,
+      }),
+      prisma.client.count({ where }),
+      prisma.client.count({ where: { categoryId: null } }),
+    ]);
+
+    return NextResponse.json({
+      clients,
+      total,
+      uncategorizedCount,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
     });
-    return NextResponse.json(clients);
   } catch (error) {
     console.error("Error fetching clients:", error);
     return NextResponse.json({ error: "Failed to fetch clients" }, { status: 500 });
@@ -25,12 +79,18 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const body = await req.json();
+    const badField = findDataUrlField({ logoUrl: body.logoUrl });
+    if (badField) {
+      return NextResponse.json(
+        { error: "ممنوع حفظ صور بصيغة data URL في قاعدة البيانات. يرجى رفع الصورة عبر Vercel Blob أولاً." },
+        { status: 400 }
+      );
+    }
+
     const {
       name_ar,
       name_en,
@@ -60,6 +120,7 @@ export async function POST(req: NextRequest) {
     if (parsedCategoryId && !isNaN(parsedCategoryId)) {
       const cat = await prisma.clientCategory.findUnique({
         where: { id: parsedCategoryId },
+        select: { name_ar: true, name_en: true },
       });
       if (cat) {
         resolvedIndustryAr = cat.name_ar;
@@ -82,21 +143,29 @@ export async function POST(req: NextRequest) {
         rating: rating ? parseInt(String(rating), 10) : 5,
         isFeatured: Boolean(isFeatured ?? true),
       },
-      include: {
-        category: true,
-      },
+      select: CLIENT_LIST_SELECT,
     });
 
     try {
       revalidatePath("/admin/clients");
-      revalidatePath("/admin");
-      revalidatePath("/clients");
-      revalidatePath("/ar/clients");
-      revalidatePath("/en/clients");
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json(client, { status: 201 });
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/clients",
+      "/ar/clients",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json(
+      {
+        ...client,
+        snapshotUpdated: snap.snapshotUpdated,
+        snapshotWarning: snap.snapshotWarning,
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Error creating client:", error);
     return NextResponse.json({ error: "Failed to create client" }, { status: 500 });

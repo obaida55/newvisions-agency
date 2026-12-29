@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 export async function GET(req: NextRequest) {
   try {
-    const user = await getSessionUser(req);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     let settings = await prisma.siteSettings.findUnique({
       where: { id: 1 },
@@ -29,15 +29,17 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const user = await getSessionUser(req);
-    if (!user || !["ADMIN", "SEO_SPECIALIST"].includes(user.role)) {
-      return NextResponse.json(
-        { error: "غير مصرح لك بتعديل إعدادات الـ SEO & GEO" },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const body = await req.json();
+    const badField = findDataUrlField({ ogDefaultImage: body.ogDefaultImage });
+    if (badField) {
+      return NextResponse.json(
+        { error: "ممنوع حفظ صور data URL في قاعدة البيانات. ارفع الصورة عبر Vercel Blob أولاً." },
+        { status: 400 }
+      );
+    }
     const {
       metaTitleDefault_ar,
       metaTitleDefault_en,
@@ -104,20 +106,29 @@ export async function PUT(req: NextRequest) {
 
     try {
       revalidatePath("/admin/seo-geo");
-      revalidatePath("/", "layout");
-      revalidatePath("/llms.txt");
-      revalidatePath("/sitemap.xml");
     } catch {}
+
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/llms.txt",
+      "/llms-full.txt",
+      "/sitemap.xml",
+    ]);
 
     return NextResponse.json({
       success: true,
-      message: "تم حفظ إعدادات الـ SEO & GEO بنجاح!",
+      message: snap.snapshotUpdated
+        ? "تم حفظ إعدادات الـ SEO & GEO وتحديث النسخة المنشورة بنجاح!"
+        : "تم حفظ إعدادات الـ SEO & GEO، لكن فشل تحديث النسخة المنشورة.",
       settings: updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
     });
   } catch (error: any) {
     console.error("Error saving SEO/GEO settings:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to update SEO settings" },
+      { error: "Failed to update SEO settings" },
       { status: 500 }
     );
   }

@@ -41,6 +41,8 @@ export default function RequestServiceForm({
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [projectBrief, setProjectBrief] = useState("");
+  const [contactRefCode, setContactRefCode] = useState(""); // honeypot
+  const [fallbackWhatsappUrl, setFallbackWhatsappUrl] = useState("");
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -111,6 +113,7 @@ export default function RequestServiceForm({
     }
 
     setIsLoading(true);
+    setFallbackWhatsappUrl("");
 
     try {
       const res = await fetch("/api/service-requests", {
@@ -123,12 +126,16 @@ export default function RequestServiceForm({
           companyName,
           selectedServices,
           projectBrief,
+          contact_ref_code: contactRefCode,
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
+        if (data.whatsappUrl) {
+          setFallbackWhatsappUrl(data.whatsappUrl);
+        }
         throw new Error(data.error || (isAr ? "حدث خطأ أثناء الإرسال" : "Submission failed"));
       }
 
@@ -208,7 +215,7 @@ export default function RequestServiceForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass-card p-6 sm:p-10 rounded-3xl space-y-8 border border-slate-200/90 shadow-md bg-white">
+    <form onSubmit={handleSubmit} className="relative glass-card p-6 sm:p-10 rounded-3xl space-y-8 border border-slate-200/90 shadow-md bg-white">
       {errorMessage && (
         <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm space-y-3">
           <div className="flex items-center gap-2.5 font-bold">
@@ -218,7 +225,7 @@ export default function RequestServiceForm({
           {showDirectFallback && (
             <div className="pt-1">
               <a
-                href={getDirectWhatsappUrl()}
+                href={fallbackWhatsappUrl || getDirectWhatsappUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs shadow-md transition-all"
@@ -231,6 +238,23 @@ export default function RequestServiceForm({
           )}
         </div>
       )}
+
+      {/* Honeypot anti-spam field */}
+      <div
+        aria-hidden="true"
+        style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}
+      >
+        <label htmlFor="req-ref-code">Ref</label>
+        <input
+          id="req-ref-code"
+          type="text"
+          name="contact_ref_code"
+          tabIndex={-1}
+          autoComplete="off"
+          value={contactRefCode}
+          onChange={(e) => setContactRefCode(e.target.value)}
+        />
+      </div>
 
       {/* Step 1: Select Services */}
       <div className="space-y-3">
@@ -291,6 +315,7 @@ export default function RequestServiceForm({
             <input
               type="text"
               required
+              maxLength={120}
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder={isAr ? "مثال: أحمد محمود" : "e.g. John Doe"}
@@ -305,6 +330,7 @@ export default function RequestServiceForm({
             <input
               type="tel"
               required
+              maxLength={40}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder={isAr ? "+20 1x xxx xxxx" : "+1 555 123 4567"}
@@ -319,6 +345,7 @@ export default function RequestServiceForm({
             </label>
             <input
               type="email"
+              maxLength={160}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@company.com"
@@ -333,6 +360,7 @@ export default function RequestServiceForm({
             </label>
             <input
               type="text"
+              maxLength={160}
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder={isAr ? "مثال: شركة آفاق المستقبل" : "e.g. Apex Corp"}
@@ -356,6 +384,7 @@ export default function RequestServiceForm({
           <textarea
             required
             rows={4}
+            maxLength={4000}
             value={projectBrief}
             onChange={(e) => setProjectBrief(e.target.value)}
             placeholder={

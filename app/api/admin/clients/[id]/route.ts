@@ -1,18 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 interface Params {
   params: Promise<{ id: string }>;
 }
 
+const CLIENT_SELECT = {
+  id: true,
+  name_ar: true,
+  name_en: true,
+  logoUrl: true,
+  industry_ar: true,
+  industry_en: true,
+  categoryId: true,
+  category: {
+    select: { id: true, name_ar: true, name_en: true },
+  },
+  testimonial_ar: true,
+  testimonial_en: true,
+  clientRole_ar: true,
+  clientRole_en: true,
+  rating: true,
+  isFeatured: true,
+} as const;
+
 export async function GET(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const clientId = parseInt(id, 10);
@@ -22,7 +41,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const client = await prisma.client.findUnique({
       where: { id: clientId },
-      include: { category: true },
+      select: CLIENT_SELECT,
     });
 
     if (!client) {
@@ -38,10 +57,8 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const clientId = parseInt(id, 10);
@@ -50,6 +67,14 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const body = await req.json();
+    const badField = findDataUrlField({ logoUrl: body.logoUrl });
+    if (badField) {
+      return NextResponse.json(
+        { error: "ممنوع حفظ صور بصيغة data URL في قاعدة البيانات. يرجى رفع الصورة عبر Vercel Blob أولاً." },
+        { status: 400 }
+      );
+    }
+
     const {
       name_ar,
       name_en,
@@ -76,6 +101,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (parsedCategoryId && !isNaN(parsedCategoryId)) {
       const cat = await prisma.clientCategory.findUnique({
         where: { id: parsedCategoryId },
+        select: { name_ar: true, name_en: true },
       });
       if (cat) {
         resolvedIndustryAr = cat.name_ar;
@@ -99,20 +125,26 @@ export async function PUT(req: NextRequest, { params }: Params) {
         rating: rating ? parseInt(String(rating), 10) : 5,
         isFeatured: Boolean(isFeatured ?? true),
       },
-      include: { category: true },
+      select: CLIENT_SELECT,
     });
 
     try {
       revalidatePath("/admin/clients");
-      revalidatePath("/admin");
-      revalidatePath("/clients");
-      revalidatePath("/ar/clients");
-      revalidatePath("/en/clients");
-      revalidatePath(`/api/client-logo/${updated.id}`);
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json(updated);
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/clients",
+      "/ar/clients",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      ...updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error updating client:", error);
     return NextResponse.json({ error: "Failed to update client" }, { status: 500 });
@@ -121,10 +153,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const clientId = parseInt(id, 10);
@@ -138,20 +168,24 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 
     try {
       revalidatePath("/admin/clients");
-      revalidatePath("/admin");
-      revalidatePath("/clients");
-      revalidatePath("/ar/clients");
-      revalidatePath("/en/clients");
-      revalidatePath(`/api/client-logo/${clientId}`);
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json({ success: true, deleted: clientId });
-  } catch (error: any) {
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/clients",
+      "/ar/clients",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      deleted: clientId,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
+  } catch (error) {
     console.error("Error deleting client:", error);
-    return NextResponse.json(
-      { error: error?.message || "Failed to delete client" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to delete client" }, { status: 500 });
   }
 }

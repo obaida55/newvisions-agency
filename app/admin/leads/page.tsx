@@ -1,15 +1,19 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import LeadsClient from "@/components/admin/LeadsClient";
+import AdminAccessDenied from "@/components/admin/AdminAccessDenied";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminLeadsPage() {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
+  }
+  if (user.role !== "ADMIN") {
+    return <AdminAccessDenied message="طلبات الخدمات ورسائل العملاء المحتملين متاحة للمدير (ADMIN) فقط." />;
   }
 
   const [requests, messages] = await Promise.all([

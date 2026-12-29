@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import {
   ArrowUpRight,
   Award,
@@ -18,8 +18,6 @@ import { Locale, localePath } from "@/lib/dictionary";
 interface PageProps {
   params: Promise<{ locale: string }>;
 }
-
-export const revalidate = 3600;
 
 export async function generateMetadata({
   params,
@@ -47,7 +45,7 @@ export async function generateMetadata({
       description: isAr
         ? "علاقات شراكة استراتيجية مبنية على الشفافية والنتائج الاستثنائية."
         : "Strategic growth partnerships built on trust, transparency, and high performance.",
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -57,78 +55,46 @@ export default async function ClientsPage({ params }: PageProps) {
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  let clients: any[] = [];
-  let categories: any[] = [];
-
-  try {
-    [clients, categories] = await Promise.all([
-      prisma.client.findMany({
-        orderBy: { id: "asc" },
-        select: {
-          id: true,
-          name_ar: true,
-          name_en: true,
-          logoUrl: true,
-          industry_ar: true,
-          industry_en: true,
-          categoryId: true,
-          testimonial_ar: true,
-          testimonial_en: true,
-          clientRole_ar: true,
-          clientRole_en: true,
-          rating: true,
-        },
-      }),
-      prisma.clientCategory.findMany({
-        orderBy: [{ displayOrder: "asc" }, { id: "asc" }],
-        include: {
-          clients: {
-            orderBy: { id: "asc" },
-            select: {
-              id: true,
-              name_ar: true,
-              name_en: true,
-              logoUrl: true,
-              industry_ar: true,
-              industry_en: true,
-              categoryId: true,
-            },
-          },
-        },
-      }),
-    ]);
-  } catch (err) {
-    console.warn("[ClientsPage DB Fallback]:", err);
+  // Single snapshot read, grouped in memory (0 Neon DB reads, no duplicate client queries)
+  const snapshot = await getSiteSnapshot();
+  const clients = snapshot.clients;
+  const clientsByCategory = new Map<number, typeof clients>();
+  for (const c of clients) {
+    if (c.categoryId != null) {
+      const list = clientsByCategory.get(c.categoryId) || [];
+      list.push(c);
+      clientsByCategory.set(c.categoryId, list);
+    }
   }
 
-  const normalizeLogo = (id: number, logoUrl: string) =>
-    logoUrl && logoUrl.startsWith("data:") ? `/api/client-logo/${id}` : logoUrl;
-
   // Only categories with >= 1 client appear on the public website automatically!
-  const activeCategories = categories
-    .filter((cat: any) => cat.clients.length > 0)
-    .map((cat: any) => ({
-      id: cat.id,
-      name_ar: cat.name_ar,
-      name_en: cat.name_en,
-      clients: cat.clients.map((c: any) => ({
-        id: c.id,
-        name_ar: c.name_ar,
-        name_en: c.name_en,
-        logoUrl: normalizeLogo(c.id, c.logoUrl),
-        industry_ar: c.industry_ar,
-        industry_en: c.industry_en,
-        categoryId: c.categoryId,
-      })),
-    }));
+  const activeCategories = snapshot.clientCategories
+    .map((cat) => {
+      const catClients = clientsByCategory.get(cat.id) || [];
+      return {
+        id: cat.id,
+        name_ar: cat.name_ar,
+        name_en: cat.name_en,
+        clients: catClients.map((c) => ({
+          id: c.id,
+          name_ar: c.name_ar,
+          name_en: c.name_en,
+          logoUrl: c.logoUrl,
+          industry_ar: c.industry_ar,
+          industry_en: c.industry_en,
+          categoryId: c.categoryId,
+        })),
+      };
+    })
+    .filter((cat) => cat.clients.length > 0);
 
   const uncategorizedClients = clients
-    .filter((c: any) => !c.categoryId)
-    .map((c: any) => ({
+    .filter((c) => !c.categoryId)
+    .map((c) => ({
       id: c.id,
       name_ar: c.name_ar,
       name_en: c.name_en,
-      logoUrl: normalizeLogo(c.id, c.logoUrl),
+      logoUrl: c.logoUrl,
       industry_ar: c.industry_ar,
       industry_en: c.industry_en,
       categoryId: c.categoryId,
@@ -139,7 +105,7 @@ export default async function ClientsPage({ params }: PageProps) {
   );
 
   return (
-    <div className="relative min-h-screen bg-slate-50/50 pt-28 pb-24 overflow-x-clip w-full max-w-full">
+    <div className="relative min-h-screen bg-slate-50/50 pt-10 sm:pt-14 pb-14 sm:pb-16 overflow-x-clip w-full max-w-full">
       {/* Ambient background glows */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-24 start-1/4 w-96 h-96 bg-[#18B7E0]/10 rounded-full blur-3xl" />
@@ -148,7 +114,7 @@ export default async function ClientsPage({ params }: PageProps) {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-16">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#0077C8]/20 shadow-sm text-xs font-bold text-[#0A4C95] mb-6">
             <Users className="w-4 h-4 text-[#18B7E0]" />
             <span>
@@ -186,7 +152,7 @@ export default async function ClientsPage({ params }: PageProps) {
 
         {/* Section 2: Authentic Testimonials Wall (Shown only if available) */}
         {clientsWithTestimonials.length > 0 && (
-        <div className="mb-24">
+        <div className="mb-14">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-700 mb-3">
               <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
@@ -256,7 +222,7 @@ export default async function ClientsPage({ params }: PageProps) {
         )}
 
         {/* Section 3: Value Commitment Pillars (No Fake Counters!) */}
-        <div className="bg-white rounded-3xl p-8 sm:p-12 border border-slate-200/80 shadow-md mb-20">
+        <div className="bg-white rounded-3xl p-7 sm:p-10 border border-slate-200/80 shadow-md mb-12">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <h3 className="text-2xl font-bold text-[#071A36]">
               {isAr ? "لماذا يختار الشركاء العمل معنا؟" : "Why Leading Brands Choose New Visions"}

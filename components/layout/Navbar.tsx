@@ -87,9 +87,9 @@ export default function Navbar({ locale }: NavbarProps) {
           {/* Logo & Brand Identity */}
           <Link
             href={localePath(locale)}
-            className="flex items-center gap-3 group focus:outline-none"
+            className="flex items-center gap-2.5 sm:gap-3 group focus:outline-none shrink-0"
           >
-            <div className="relative w-11 h-11 flex-shrink-0 transition-transform duration-300 group-hover:scale-105">
+            <div className="relative w-10 h-10 sm:w-11 sm:h-11 flex-shrink-0 transition-transform duration-300 group-hover:scale-105">
               <Image
                 src="/assets/images/logo-transparent.webp"
                 alt="New Visions Marketing Agency Logo"
@@ -99,26 +99,26 @@ export default function Navbar({ locale }: NavbarProps) {
                 priority
               />
             </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-1.5 font-jakarta">
+            <div className="flex flex-col whitespace-nowrap">
+              <span className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 flex items-center gap-1.5 font-jakarta whitespace-nowrap">
                 New Visions
-                <span className="w-1.5 h-1.5 rounded-full bg-aqua animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-aqua animate-pulse shrink-0" />
               </span>
-              <span className="text-[10px] tracking-wider text-cobalt uppercase font-bold">
+              <span className="text-[10px] tracking-wider text-cobalt uppercase font-bold whitespace-nowrap">
                 Marketing Agency
               </span>
             </div>
           </Link>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1 px-4 py-1.5 rounded-full bg-slate-50/90 backdrop-blur-md border border-slate-200/80 shadow-sm">
+          {/* Desktop Navigation Links (xl+ only to prevent wrapping) */}
+          <nav className="hidden xl:flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-50/90 backdrop-blur-md border border-slate-200/80 shadow-sm shrink-0">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`px-3.5 py-1.5 text-sm font-semibold rounded-full transition-all duration-200 ${
+                  className={`px-3.5 py-1.5 text-sm font-semibold rounded-full transition-all duration-200 whitespace-nowrap shrink-0 ${
                     isActive
                       ? "bg-gradient-to-r from-cobalt to-ocean text-white shadow-sm"
                       : "text-slate-600 hover:text-cobalt hover:bg-white"
@@ -130,12 +130,12 @@ export default function Navbar({ locale }: NavbarProps) {
             })}
           </nav>
 
-          {/* Actions: Language Switcher + CTA */}
-          <div className="hidden lg:flex items-center gap-3">
+          {/* Actions: Language Switcher + CTA (xl+ only) */}
+          <div className="hidden xl:flex items-center gap-3 shrink-0">
             {/* Modern Flag Segmented Switcher */}
             <Link
               href={switchPath}
-              className="relative inline-flex items-center gap-1 p-1 rounded-full bg-slate-100/90 border border-slate-200/90 shadow-inner hover:border-[#0077C8]/40 hover:bg-slate-200/60 transition-all group"
+              className="relative inline-flex items-center gap-1 p-1 rounded-full bg-slate-100/90 border border-slate-200/90 shadow-inner hover:border-[#0077C8]/40 hover:bg-slate-200/60 transition-all group whitespace-nowrap shrink-0"
               title={locale === "ar" ? "Switch to English" : "التحويل إلى العربية"}
               aria-label={locale === "ar" ? "Switch to English" : "التحويل إلى العربية"}
             >
@@ -164,16 +164,16 @@ export default function Navbar({ locale }: NavbarProps) {
             {/* Primary Action Button (Request Service) */}
             <Link
               href={localePath(locale, "/request-service")}
-              className="relative inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-bold text-white rounded-xl brand-gradient-bg hover:brand-gradient-bg-hover transition-all duration-300 shadow-[0_4px_16px_rgba(0,119,200,0.25)] hover:shadow-[0_6px_24px_rgba(24,183,224,0.35)] group overflow-hidden animate-shimmer"
+              className="relative inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-bold text-white rounded-xl brand-gradient-bg hover:brand-gradient-bg-hover transition-all duration-300 shadow-[0_4px_16px_rgba(0,119,200,0.25)] hover:shadow-[0_6px_24px_rgba(24,183,224,0.35)] group overflow-hidden animate-shimmer whitespace-nowrap shrink-0"
             >
-              <Zap className="w-4 h-4 text-white group-hover:rotate-12 transition-transform duration-300" />
-              <span>{dict.nav.requestService}</span>
-              <ArrowUpRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <Zap className="w-4 h-4 text-white group-hover:rotate-12 transition-transform duration-300 shrink-0" />
+              <span className="whitespace-nowrap">{dict.nav.requestService}</span>
+              <ArrowUpRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
             </Link>
           </div>
 
-          {/* Mobile Menu Button + Language Switcher */}
-          <div className="flex items-center gap-2 lg:hidden">
+          {/* Mobile / Tablet Menu Button + Language Switcher (shown below xl) */}
+          <div className="flex items-center gap-2 xl:hidden shrink-0">
             <Link
               href={switchPath}
               className="inline-flex items-center gap-1 p-0.5 rounded-full bg-slate-100 border border-slate-200 shadow-inner active:scale-95 transition-all"
@@ -214,17 +214,17 @@ export default function Navbar({ locale }: NavbarProps) {
         </div>
       </div>
 
-      {/* Mobile Menu Drawer */}
+      {/* Mobile / Tablet Menu Drawer */}
       {mobileMenuOpen && (
         <>
           {/* Backdrop overlay covering the rest of the screen */}
           <div
-            className="fixed inset-0 top-[72px] bg-slate-950/40 backdrop-blur-sm z-40 transition-opacity"
+            className="fixed inset-0 top-[72px] bg-slate-950/40 backdrop-blur-sm z-40 transition-opacity xl:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
 
           {/* Solid Drawer Container */}
-          <div className="absolute top-full left-0 right-0 w-full bg-white border-b border-slate-200/90 shadow-[0_20px_40px_-5px_rgba(10,76,149,0.2)] z-50 p-5 rounded-b-3xl">
+          <div className="absolute top-full left-0 right-0 w-full bg-white border-b border-slate-200/90 shadow-[0_20px_40px_-5px_rgba(10,76,149,0.2)] z-50 p-5 rounded-b-3xl xl:hidden">
             <nav className="flex flex-col gap-1.5">
               {navLinks.map((link) => {
                 const isActive = pathname === link.href;
@@ -239,7 +239,7 @@ export default function Navbar({ locale }: NavbarProps) {
                         : "text-slate-700 hover:text-[#0A4C95] hover:bg-blue-50/70"
                     }`}
                   >
-                    <span>{link.label}</span>
+                    <span className="whitespace-nowrap">{link.label}</span>
                     <ArrowUpRight
                       className={`w-4 h-4 rtl:rotate-[-90deg] transition-transform ${
                         isActive ? "text-white" : "text-slate-400"

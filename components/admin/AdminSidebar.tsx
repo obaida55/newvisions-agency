@@ -18,12 +18,16 @@ import {
   X,
 } from "lucide-react";
 
+import type { UserRole } from "@/lib/auth";
+
 interface AdminSidebarProps {
+  userRole: UserRole;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
 }
 
 export default function AdminSidebar({
+  userRole,
   mobileOpen = false,
   onCloseMobile,
 }: AdminSidebarProps) {
@@ -41,56 +45,71 @@ export default function AdminSidebar({
     }
   };
 
-  const navLinks = [
+  const allNavLinks: Array<{
+    title_ar: string;
+    href: string;
+    icon: typeof LayoutDashboard;
+    exact: boolean;
+    roles: UserRole[];
+  }> = [
     {
       title_ar: "الرئيسية",
       href: "/admin",
       icon: LayoutDashboard,
       exact: true,
+      roles: ["ADMIN", "EDITOR", "AUTHOR", "SEO_SPECIALIST"],
     },
     {
       title_ar: "العملاء",
       href: "/admin/clients",
       icon: Users,
       exact: false,
+      roles: ["ADMIN", "EDITOR"],
     },
     {
       title_ar: "الخدمات",
       href: "/admin/services",
       icon: Layers,
       exact: false,
+      roles: ["ADMIN", "EDITOR", "SEO_SPECIALIST"],
     },
     {
       title_ar: "المقالات",
       href: "/admin/articles",
       icon: BookOpen,
       exact: false,
+      roles: ["ADMIN", "EDITOR", "AUTHOR", "SEO_SPECIALIST"],
     },
     {
       title_ar: "طلبات الخدمات",
       href: "/admin/leads",
       icon: ClipboardList,
       exact: false,
+      roles: ["ADMIN"],
     },
     {
       title_ar: "SEO & GEO",
       href: "/admin/seo-geo",
       icon: Globe,
       exact: false,
+      roles: ["ADMIN", "SEO_SPECIALIST"],
     },
     {
       title_ar: "المستخدمون",
       href: "/admin/users",
       icon: ShieldCheck,
       exact: false,
+      roles: ["ADMIN"],
     },
     {
       title_ar: "الإعدادات",
       href: "/admin/settings",
       icon: Settings,
       exact: false,
+      roles: ["ADMIN"],
     },
   ];
+  const navLinks = allNavLinks.filter((item) => item.roles.includes(userRole));
 
   return (
     <aside

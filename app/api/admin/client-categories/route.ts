@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 export async function GET(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const categories = await prisma.clientCategory.findMany({
       orderBy: [{ displayOrder: "asc" }, { id: "asc" }],
@@ -31,10 +30,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const body = await req.json();
     const { name_ar, name_en, displayOrder } = body;
@@ -71,16 +68,21 @@ export async function POST(req: NextRequest) {
 
     try {
       revalidatePath("/admin/clients");
-      revalidatePath("/clients");
-      revalidatePath("/ar/clients");
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json(category, { status: 201 });
+    const snap = await publishSnapshotAndRevalidate([
+      "/clients",
+      "/ar/clients",
+    ]);
+
+    return NextResponse.json(
+      { ...category, snapshotUpdated: snap.snapshotUpdated, snapshotWarning: snap.snapshotWarning },
+      { status: 201 }
+    );
   } catch (error: any) {
     console.error("Error creating client category:", error);
     return NextResponse.json(
-      { error: error?.message || "فشل إنشاء القسم" },
+      { error: "فشل إنشاء القسم" },
       { status: 500 }
     );
   }

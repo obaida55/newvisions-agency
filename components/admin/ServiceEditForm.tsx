@@ -155,6 +155,9 @@ export default function ServiceEditForm({
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update service");
+      if (data.snapshotWarning) {
+        alert(data.snapshotWarning);
+      }
 
       router.push("/admin/services");
       router.refresh();

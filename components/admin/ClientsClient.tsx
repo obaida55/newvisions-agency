@@ -5,7 +5,10 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import ClientModal, { ClientCategoryOption } from "./ClientModal";
 import {
+  AlertTriangle,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Edit,
   FolderKanban,
   FolderPlus,
@@ -17,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { isBlobUrl } from "@/lib/security";
 
 interface SerializedClient {
   id: number;
@@ -42,14 +46,28 @@ interface SerializedClient {
 export default function ClientsClient({
   initialClients,
   initialCategories,
+  initialTotal,
+  initialUncategorizedCount,
+  pageSize = 24,
 }: {
   initialClients: SerializedClient[];
   initialCategories: ClientCategoryOption[];
+  initialTotal: number;
+  initialUncategorizedCount: number;
+  pageSize?: number;
 }) {
   const router = useRouter();
   const [clients, setClients] = useState<SerializedClient[]>(initialClients);
   const [categories, setCategories] =
     useState<ClientCategoryOption[]>(initialCategories);
+  const [total, setTotal] = useState<number>(initialTotal);
+  const [uncategorizedCount, setUncategorizedCount] = useState<number>(initialUncategorizedCount);
+  const [page, setPage] = useState<number>(1);
+  const [totalPages, setTotalPages] = useState<number>(
+    Math.max(1, Math.ceil(initialTotal / pageSize))
+  );
+  const [loadingPage, setLoadingPage] = useState<boolean>(false);
+  const [snapshotWarning, setSnapshotWarning] = useState<string | null>(null);
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<
     number | "ALL" | "UNCATEGORIZED"
   >("ALL");
@@ -71,21 +89,39 @@ export default function ClientsClient({
   const [savingCatId, setSavingCatId] = useState<number | null>(null);
   const [deletingCatId, setDeletingCatId] = useState<number | null>(null);
 
-  const fetchFreshData = async () => {
+  const fetchFreshData = async (
+    targetPage = page,
+    targetCat: number | "ALL" | "UNCATEGORIZED" = selectedCategoryTab,
+    targetSearch = searchQuery
+  ) => {
+    setLoadingPage(true);
     try {
+      const qs = new URLSearchParams({
+        page: String(targetPage),
+        pageSize: String(pageSize),
+      });
+      if (targetCat !== "ALL") qs.set("categoryId", String(targetCat));
+      if (targetSearch.trim()) qs.set("search", targetSearch.trim());
+
       const [clientsRes, catsRes] = await Promise.all([
-        fetch("/api/admin/clients", { cache: "no-store" }),
+        fetch(`/api/admin/clients?${qs.toString()}`, { cache: "no-store" }),
         fetch("/api/admin/client-categories", { cache: "no-store" }),
       ]);
       if (clientsRes.ok) {
-        setClients(await clientsRes.json());
+        const data = await clientsRes.json();
+        setClients(data.clients || []);
+        setTotal(data.total ?? 0);
+        setUncategorizedCount(data.uncategorizedCount ?? 0);
+        setPage(data.page ?? targetPage);
+        setTotalPages(data.totalPages ?? 1);
       }
       if (catsRes.ok) {
         setCategories(await catsRes.json());
       }
-      router.refresh();
     } catch (err) {
       console.error("Failed to refresh clients/categories:", err);
+    } finally {
+      setLoadingPage(false);
     }
   };
 
@@ -110,12 +146,12 @@ export default function ClientsClient({
         method: "DELETE",
       });
 
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "فشل حذف العميل من قاعدة البيانات");
       }
-      setClients((prev) => prev.filter((c) => c.id !== id));
-      fetchFreshData();
+      if (data.snapshotWarning) setSnapshotWarning(data.snapshotWarning);
+      await fetchFreshData(page, selectedCategoryTab, searchQuery);
     } catch (err: any) {
       alert(err.message || "حدث خطأ أثناء حذف العميل");
     } finally {
@@ -139,10 +175,10 @@ export default function ClientsClient({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "فشل إضافة القسم");
+      if (data.snapshotWarning) setSnapshotWarning(data.snapshotWarning);
       setCategories((prev) => [...prev, data]);
       setNewCatAr("");
       setNewCatEn("");
-      router.refresh();
     } catch (err: any) {
       alert(err.message || "حدث خطأ أثناء إضافة القسم");
     } finally {
@@ -164,8 +200,9 @@ export default function ClientsClient({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "فشل تعديل القسم");
+      if (data.snapshotWarning) setSnapshotWarning(data.snapshotWarning);
       setEditingCatId(null);
-      await fetchFreshData();
+      await fetchFreshData(page, selectedCategoryTab, searchQuery);
     } catch (err: any) {
       alert(err.message || "حدث خطأ أثناء تعديل القسم");
     } finally {
@@ -186,11 +223,14 @@ export default function ClientsClient({
       const res = await fetch(`/api/admin/client-categories/${id}`, {
         method: "DELETE",
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error("فشل حذف القسم");
+      if (data.snapshotWarning) setSnapshotWarning(data.snapshotWarning);
+      const nextCat = selectedCategoryTab === id ? "ALL" : selectedCategoryTab;
       if (selectedCategoryTab === id) {
         setSelectedCategoryTab("ALL");
       }
-      await fetchFreshData();
+      await fetchFreshData(1, nextCat, searchQuery);
     } catch (err: any) {
       alert(err.message || "حدث خطأ أثناء حذف القسم");
     } finally {
@@ -198,32 +238,41 @@ export default function ClientsClient({
     }
   };
 
-  // Compute live client counts per category
+  // Use server-provided counts across ALL pages (so 200+ clients stay paginated)
+  const totalAcrossAll =
+    categories.reduce((acc, c) => acc + (c._count?.clients ?? 0), 0) +
+    uncategorizedCount;
   const getCategoryCount = (catId: number) =>
-    clients.filter((c) => c.categoryId === catId).length;
-  const uncategorizedCount = clients.filter((c) => !c.categoryId).length;
+    categories.find((c) => c.id === catId)?._count?.clients ?? 0;
+  const filtered = clients;
 
-  const filtered = clients.filter((c) => {
-    const matchesTab =
-      selectedCategoryTab === "ALL"
-        ? true
-        : selectedCategoryTab === "UNCATEGORIZED"
-        ? !c.categoryId
-        : c.categoryId === selectedCategoryTab;
+  const handleSelectTab = (tab: number | "ALL" | "UNCATEGORIZED") => {
+    setSelectedCategoryTab(tab);
+    fetchFreshData(1, tab, searchQuery);
+  };
 
-    const q = searchQuery.trim().toLowerCase();
-    const matchesSearch =
-      q === "" ||
-      c.name_ar.toLowerCase().includes(q) ||
-      c.name_en.toLowerCase().includes(q) ||
-      c.industry_ar.toLowerCase().includes(q) ||
-      (c.category?.name_ar && c.category.name_ar.toLowerCase().includes(q));
-
-    return matchesTab && matchesSearch;
-  });
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    fetchFreshData(1, selectedCategoryTab, searchQuery);
+  };
 
   return (
     <div className="space-y-6">
+      {snapshotWarning && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>{snapshotWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSnapshotWarning(null)}
+            className="text-amber-700 hover:underline shrink-0"
+          >
+            إغلاق
+          </button>
+        </div>
+      )}
       {/* Top Header */}
       <div className="bg-white dark:bg-[#0F0F12] rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors">
         <div className="flex items-center gap-3">
@@ -232,7 +281,7 @@ export default function ClientsClient({
           </span>
           <div>
             <h2 className="text-lg font-bold text-[#071A36] dark:text-white">
-              العملاء والأقسام ({clients.length})
+              العملاء والأقسام ({totalAcrossAll})
             </h2>
             <p className="text-xs text-slate-400">
               أي قسم يحتوي على عميل واحد على الأقل يظهر تلقائياً في الموقع
@@ -469,14 +518,14 @@ export default function ClientsClient({
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           <button
             type="button"
-            onClick={() => setSelectedCategoryTab("ALL")}
+            onClick={() => handleSelectTab("ALL")}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               selectedCategoryTab === "ALL"
                 ? "galaxy-nav-active"
                 : "bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70"
             }`}
           >
-            الكل ({clients.length})
+            الكل ({totalAcrossAll})
           </button>
 
           {categories.map((cat) => {
@@ -486,7 +535,7 @@ export default function ClientsClient({
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setSelectedCategoryTab(cat.id)}
+                onClick={() => handleSelectTab(cat.id)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                   active
                     ? "galaxy-nav-active"
@@ -510,7 +559,7 @@ export default function ClientsClient({
           {uncategorizedCount > 0 && categories.length > 0 && (
             <button
               type="button"
-              onClick={() => setSelectedCategoryTab("UNCATEGORIZED")}
+              onClick={() => handleSelectTab("UNCATEGORIZED")}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                 selectedCategoryTab === "UNCATEGORIZED"
                   ? "galaxy-nav-active"
@@ -523,21 +572,30 @@ export default function ClientsClient({
         </div>
 
         {/* Search Input */}
-        <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-zinc-800/80">
-          <div className="relative w-full sm:max-w-md">
-            <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ابحث باسم العميل أو القسم..."
-              className="w-full ps-10 pe-4 py-2 rounded-xl bg-slate-50 dark:bg-[#000000] border border-slate-200 dark:border-zinc-800 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0077C8]"
-            />
+        <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-zinc-800/80">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-md flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ابحث باسم العميل أو القسم..."
+                className="w-full ps-10 pe-4 py-2 rounded-xl bg-slate-50 dark:bg-[#000000] border border-slate-200 dark:border-zinc-800 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0077C8]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loadingPage}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200/70"
+            >
+              بحث
+            </button>
           </div>
-          <div className="text-xs font-bold text-slate-400 shrink-0">
-            معروض: {filtered.length} عميل
+          <div className="text-xs font-bold text-slate-400 shrink-0" dir="ltr">
+            {loadingPage ? "..." : `${filtered.length} / ${total}`}
           </div>
-        </div>
+        </form>
       </div>
 
       {/* Grid of Clients */}
@@ -573,7 +631,7 @@ export default function ClientsClient({
                       src={client.logoUrl}
                       alt={client.name_ar || "Client Logo"}
                       fill
-                      unoptimized={client.logoUrl.startsWith("data:")}
+                      unoptimized={isBlobUrl(client.logoUrl) || client.logoUrl.startsWith("data:")}
                       className="object-contain p-2"
                     />
                     {client.isFeatured && (
@@ -646,11 +704,44 @@ export default function ClientsClient({
         </div>
       )}
 
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            disabled={page <= 1 || loadingPage}
+            onClick={() => fetchFreshData(page - 1, selectedCategoryTab, searchQuery)}
+            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white dark:bg-[#0F0F12] border border-slate-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:border-[#0077C8]"
+          >
+            <ChevronRight className="w-4 h-4" />
+            <span>السابق</span>
+          </button>
+          <span
+            dir="ltr"
+            className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-900 text-xs font-mono font-bold text-slate-700 dark:text-slate-200"
+          >
+            {page} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages || loadingPage}
+            onClick={() => fetchFreshData(page + 1, selectedCategoryTab, searchQuery)}
+            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white dark:bg-[#0F0F12] border border-slate-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:border-[#0077C8]"
+          >
+            <span>التالي</span>
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Client Add / Edit Modal */}
       <ClientModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={fetchFreshData}
+        onSuccess={(warning) => {
+          if (warning) setSnapshotWarning(warning);
+          fetchFreshData(page, selectedCategoryTab, searchQuery);
+        }}
         clientToEdit={clientToEdit}
         categories={categories}
         onCategoryCreated={(newCat) =>

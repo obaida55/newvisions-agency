@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import BlogList from "@/components/blog/BlogList";
 import { BookOpen, Compass, Zap } from "lucide-react";
 import {Locale, localePath } from "@/lib/dictionary";
@@ -9,8 +9,6 @@ import {Locale, localePath } from "@/lib/dictionary";
 interface PageProps {
   params: Promise<{ locale: string }>;
 }
-
-export const revalidate = 3600;
 
 export async function generateMetadata({
   params,
@@ -40,7 +38,7 @@ export async function generateMetadata({
       description: isAr
         ? "مقالات متخصصة وأدلة استراتيجية عملية لرواد الأعمال ومدراء التسويق."
         : "Specialized deep-dives and actionable marketing frameworks for modern brand leaders.",
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -50,15 +48,7 @@ export default async function ArticlesPage({ params }: PageProps) {
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  let rawArticles: any[] = [];
-  try {
-    rawArticles = await prisma.article.findMany({
-      where: { isPublished: true },
-      orderBy: { createdAt: "desc" },
-    });
-  } catch (err) {
-    console.warn("[ArticlesPage DB Fallback]:", err);
-  }
+  const { articles: rawArticles } = await getSiteSnapshot();
 
   // Extract unique categories
   const categoryMap = new Map<string, { ar: string; en: string }>();
@@ -82,11 +72,11 @@ export default async function ArticlesPage({ params }: PageProps) {
     author_en: a.author_en,
     readingTimeMinutes: a.readingTimeMinutes,
     featuredImage: a.featuredImage,
-    createdAt: a.createdAt.toISOString(),
+    createdAt: a.createdAt,
   }));
 
   return (
-    <div className="relative min-h-screen bg-slate-50/50 pt-28 pb-24 overflow-x-clip w-full max-w-full">
+    <div className="relative min-h-screen bg-slate-50/50 pt-10 sm:pt-14 pb-14 sm:pb-16 overflow-x-clip w-full max-w-full">
       {/* Ambient background glows */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-24 start-1/4 w-96 h-96 bg-[#18B7E0]/10 rounded-full blur-3xl" />
@@ -95,7 +85,7 @@ export default async function ArticlesPage({ params }: PageProps) {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-16">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#0077C8]/20 shadow-sm text-xs font-bold text-[#0A4C95] mb-6">
             <BookOpen className="w-4 h-4 text-[#18B7E0]" />
             <span>

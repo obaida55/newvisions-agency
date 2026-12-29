@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -25,27 +25,51 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardOverview() {
-  const isAuth = await isAuthenticated();
-  if (!isAuth) {
+  const user = await getSessionUser();
+  if (!user) {
     redirect("/admin/login");
   }
+  const isAdmin = user.role === "ADMIN";
+  const canEditClients = ["ADMIN", "EDITOR"].includes(user.role);
+  const canEditServices = ["ADMIN", "EDITOR", "SEO_SPECIALIST"].includes(user.role);
+  const canEditSeo = ["ADMIN", "SEO_SPECIALIST"].includes(user.role);
 
-  const [
-    totalArticles,
-    totalClients,
-    newServiceRequests,
-    newContactMessages,
-    recentRequests,
-  ] = await Promise.all([
-    prisma.article.count(),
-    prisma.client.count(),
-    prisma.serviceRequest.count({ where: { status: "NEW" } }),
-    prisma.contactMessage.count({ where: { status: "NEW" } }),
-    prisma.serviceRequest.findMany({
-      take: 6,
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+  let totalArticles = 0;
+  let totalClients = 0;
+  let newServiceRequests = 0;
+  let newContactMessages = 0;
+  let recentRequests: Array<{
+    id: number;
+    clientName: string;
+    companyName: string | null;
+    phone: string;
+    selectedServices: string;
+    status: string;
+    createdAt: Date;
+  }> = [];
+
+  try {
+    const [articlesCount, clientsCount, requestsCount, messagesCount, requestsList] =
+      await Promise.all([
+        prisma.article.count(),
+        canEditClients ? prisma.client.count() : Promise.resolve(0),
+        isAdmin ? prisma.serviceRequest.count({ where: { status: "NEW" } }) : Promise.resolve(0),
+        isAdmin ? prisma.contactMessage.count({ where: { status: "NEW" } }) : Promise.resolve(0),
+        isAdmin
+          ? prisma.serviceRequest.findMany({
+              take: 6,
+              orderBy: { createdAt: "desc" },
+            })
+          : Promise.resolve([]),
+      ]);
+    totalArticles = articlesCount;
+    totalClients = clientsCount;
+    newServiceRequests = requestsCount;
+    newContactMessages = messagesCount;
+    recentRequests = requestsList;
+  } catch (err) {
+    console.warn("[AdminDashboardOverview DB Fallback]:", err);
+  }
 
   const statCards = [
     {
@@ -54,6 +78,7 @@ export default async function AdminDashboardOverview() {
       href: "/admin/articles",
       icon: BookOpen,
       accent: "galaxy-badge-nebula",
+      show: true,
     },
     {
       title: "العملاء",
@@ -61,6 +86,7 @@ export default async function AdminDashboardOverview() {
       href: "/admin/clients",
       icon: Users,
       accent: "galaxy-badge-aurora",
+      show: canEditClients,
     },
     {
       title: "طلبات جديدة",
@@ -68,6 +94,7 @@ export default async function AdminDashboardOverview() {
       href: "/admin/leads",
       icon: Inbox,
       accent: "galaxy-badge-nova",
+      show: isAdmin,
     },
     {
       title: "رسائل جديدة",
@@ -75,8 +102,9 @@ export default async function AdminDashboardOverview() {
       href: "/admin/leads",
       icon: MessageSquare,
       accent: "galaxy-badge-cosmic",
+      show: isAdmin,
     },
-  ];
+  ].filter((c) => c.show);
 
   return (
     <div className="space-y-6">
@@ -93,20 +121,24 @@ export default async function AdminDashboardOverview() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/admin/seo-geo"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-indigo-950 font-bold text-xs shadow-md hover:bg-indigo-50 transition-all"
-            >
-              <Globe className="w-4 h-4 text-indigo-600" />
-              <span>SEO & GEO</span>
-            </Link>
-            <Link
-              href="/admin/users"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-xs transition-all"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>المستخدمون</span>
-            </Link>
+            {canEditSeo && (
+              <Link
+                href="/admin/seo-geo"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-indigo-950 font-bold text-xs shadow-md hover:bg-indigo-50 transition-all"
+              >
+                <Globe className="w-4 h-4 text-indigo-600" />
+                <span>SEO & GEO</span>
+              </Link>
+            )}
+            {isAdmin && (
+              <Link
+                href="/admin/users"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-xs transition-all"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>المستخدمون</span>
+              </Link>
+            )}
             <Link
               href="/admin/articles/new"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-xs transition-all"
@@ -149,47 +181,54 @@ export default async function AdminDashboardOverview() {
 
       {/* Quick Operations Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link
-          href="/admin/services"
-          className="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-indigo-400/50 shadow-sm flex items-center gap-3.5 transition-all hover:-translate-y-0.5"
-        >
-          <div className="w-11 h-11 rounded-xl galaxy-badge-nebula flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="font-bold text-sm text-[#071A36]">الخدمات</h4>
-            <p className="text-xs text-slate-500">تعديل تفاصيل الخدمات</p>
-          </div>
-        </Link>
+        {canEditServices && (
+          <Link
+            href="/admin/services"
+            className="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-indigo-400/50 shadow-sm flex items-center gap-3.5 transition-all hover:-translate-y-0.5"
+          >
+            <div className="w-11 h-11 rounded-xl galaxy-badge-nebula flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="font-bold text-sm text-[#071A36]">الخدمات</h4>
+              <p className="text-xs text-slate-500">تعديل تفاصيل الخدمات</p>
+            </div>
+          </Link>
+        )}
 
-        <Link
-          href="/admin/clients"
-          className="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-indigo-400/50 shadow-sm flex items-center gap-3.5 transition-all hover:-translate-y-0.5"
-        >
-          <div className="w-11 h-11 rounded-xl galaxy-badge-aurora flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="font-bold text-sm text-[#071A36]">العملاء</h4>
-            <p className="text-xs text-slate-500">إدارة الشعارات والصور</p>
-          </div>
-        </Link>
+        {canEditClients && (
+          <Link
+            href="/admin/clients"
+            className="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-indigo-400/50 shadow-sm flex items-center gap-3.5 transition-all hover:-translate-y-0.5"
+          >
+            <div className="w-11 h-11 rounded-xl galaxy-badge-aurora flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="font-bold text-sm text-[#071A36]">العملاء</h4>
+              <p className="text-xs text-slate-500">إدارة الشعارات والصور</p>
+            </div>
+          </Link>
+        )}
 
-        <Link
-          href="/admin/settings"
-          className="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-indigo-400/50 shadow-sm flex items-center gap-3.5 transition-all hover:-translate-y-0.5"
-        >
-          <div className="w-11 h-11 rounded-xl galaxy-badge-cosmic flex items-center justify-center shrink-0">
-            <Settings className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="font-bold text-sm text-[#071A36]">الإعدادات</h4>
-            <p className="text-xs text-slate-500">بيانات الوكالة والتواصل</p>
-          </div>
-        </Link>
+        {isAdmin && (
+          <Link
+            href="/admin/settings"
+            className="bg-white rounded-2xl p-4 border border-slate-200/80 hover:border-indigo-400/50 shadow-sm flex items-center gap-3.5 transition-all hover:-translate-y-0.5"
+          >
+            <div className="w-11 h-11 rounded-xl galaxy-badge-cosmic flex items-center justify-center shrink-0">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="font-bold text-sm text-[#071A36]">الإعدادات</h4>
+              <p className="text-xs text-slate-500">بيانات الوكالة والتواصل</p>
+            </div>
+          </Link>
+        )}
       </div>
 
-      {/* Latest Service Requests Section */}
+      {/* Latest Service Requests Section (ADMIN only) */}
+      {isAdmin && (
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -310,6 +349,7 @@ export default async function AdminDashboardOverview() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

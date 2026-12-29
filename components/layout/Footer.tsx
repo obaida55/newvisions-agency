@@ -77,7 +77,7 @@ export default function Footer({ locale, settings }: FooterProps) {
   ];
 
   return (
-    <footer className="relative bg-[#F8FAFC] text-slate-600 pt-16 pb-12 border-t border-slate-200 overflow-hidden">
+    <footer className="relative bg-[#F8FAFC] text-slate-600 pt-12 pb-24 sm:pb-10 border-t border-slate-200 overflow-hidden">
       {/* Background Ambient Glows */}
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-aqua/5 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-cobalt/5 rounded-full blur-3xl pointer-events-none" />

@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import ServiceIcon from "@/components/ui/ServiceIcon";
 import {
   ArrowUpRight,
@@ -15,8 +15,6 @@ import {Locale, localePath } from "@/lib/dictionary";
 interface PageProps {
   params: Promise<{ locale: string }>;
 }
-
-export const revalidate = 3600;
 
 export async function generateMetadata({
   params,
@@ -44,7 +42,7 @@ export async function generateMetadata({
       description: isAr
         ? "حلول تسويقية وإنتاج إبداعي وبرمجة متقدمة لنمو متسارع."
         : "End-to-end performance marketing, creative production, and digital platforms.",
-      images: ["/assets/images/logo-transparent.webp"],
+      images: ["/assets/images/og-cover.webp"],
     },
   };
 }
@@ -54,15 +52,7 @@ export default async function ServicesPage({ params }: PageProps) {
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  let services: any[] = [];
-  try {
-    services = await prisma.service.findMany({
-      where: { isPublished: true },
-      orderBy: { displayOrder: "asc" },
-    });
-  } catch (err) {
-    console.warn("[ServicesPage DB Fallback]:", err);
-  }
+  const { services } = await getSiteSnapshot();
 
   const generalFaqs = isAr
     ? [
@@ -95,7 +85,7 @@ export default async function ServicesPage({ params }: PageProps) {
       ];
 
   return (
-    <div className="relative min-h-screen py-16 px-4 sm:px-6 lg:px-8 space-y-20 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
+    <div className="relative min-h-screen py-10 sm:py-12 px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-14 bg-white text-slate-800 overflow-x-clip w-full max-w-full">
       {/* Background Glows constrained inside overflow-hidden */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-10 right-1/4 w-[350px] sm:w-[600px] h-[350px] sm:h-[600px] bg-aqua/10 rounded-full blur-3xl" />
@@ -119,6 +109,7 @@ export default async function ServicesPage({ params }: PageProps) {
       </div>
 
       {/* Services Grid (Modern Clean Boxes) */}
+      {services.length > 0 ? (
       <div className="max-w-7xl mx-auto relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
           {services.map((service, index) => {
@@ -140,8 +131,11 @@ export default async function ServicesPage({ params }: PageProps) {
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0A4C95] to-[#0077C8] flex items-center justify-center text-white group-hover:scale-105 transition-transform shadow-md">
                       <ServiceIcon name={service.icon} className="w-6 h-6 text-white" />
                     </div>
-                    <span className="text-xs font-mono text-slate-400 group-hover:text-[#0077C8] transition-colors font-bold">
-                      0{index + 1}
+                    <span
+                      dir="ltr"
+                      className="text-xs font-mono text-slate-400 group-hover:text-[#0077C8] transition-colors font-bold inline-block"
+                    >
+                      {String(index + 1).padStart(2, "0")}
                     </span>
                   </div>
 
@@ -180,9 +174,27 @@ export default async function ServicesPage({ params }: PageProps) {
           })}
         </div>
       </div>
+      ) : (
+      <div className="max-w-2xl mx-auto relative z-10 glass-card p-8 rounded-3xl border border-slate-200/90 text-center space-y-4">
+        <p className="text-slate-600 text-sm sm:text-base font-medium leading-relaxed">
+          {isAr
+            ? "قائمة الخدمات قيد التحديث حالياً. يمكنك التواصل معنا مباشرة للحصول على عرض سعر مخصص لعلامتك التجارية."
+            : "Our service catalog is currently refreshing. Reach out directly for a tailored proposal."}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <Link
+            href={localePath(locale, "/request-service")}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white brand-gradient-bg shadow-md"
+          >
+            <span>{isAr ? "اطلب استشارة الآن" : "Request Consultation"}</span>
+            <ArrowUpRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+      )}
 
       {/* Services FAQ Section */}
-      <div className="max-w-4xl mx-auto space-y-8 relative z-10 pt-10">
+      <div className="max-w-4xl mx-auto space-y-6 relative z-10 pt-4">
         <div className="text-center space-y-2.5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ocean/10 border border-ocean/20 text-xs font-bold text-cobalt">
             <HelpCircle className="w-3.5 h-3.5 text-ocean" />

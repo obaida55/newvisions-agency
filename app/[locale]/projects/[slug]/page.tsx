@@ -2,8 +2,9 @@ import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
 import ServiceIcon from "@/components/ui/ServiceIcon";
+import JsonLd from "@/components/seo/JsonLd";
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,9 +32,8 @@ export async function generateMetadata({
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  const project = await prisma.project.findUnique({
-    where: { slug },
-  });
+  const snapshot = await getSiteSnapshot();
+  const project = snapshot.projects.find((p) => p.slug === slug) || null;
 
   if (!project) return { title: "Project Not Found" };
 
@@ -58,7 +58,7 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      images: [project.thumbnail || "/assets/images/logo-transparent.webp"],
+      images: [project.thumbnail || "/assets/images/og-cover.webp"],
     },
   };
 }
@@ -68,29 +68,62 @@ export default async function ProjectDetailPage({ params }: PageProps) {
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  const project = await prisma.project.findUnique({
-    where: { slug },
-    include: {
-      service: true,
-    },
-  });
+  const snapshot = await getSiteSnapshot();
+  const serviceById = new Map(snapshot.services.map((s) => [s.id, s]));
+  const projectRow = snapshot.projects.find((p) => p.slug === slug) || null;
+  const snapshotUnavailable = !snapshot.generatedAt && snapshot.projects.length === 0;
 
-  if (!project || !project.isPublished) {
+  if (!projectRow && snapshotUnavailable) {
+    return (
+      <div className="relative min-h-[60vh] py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-slate-50/50 flex items-center justify-center">
+        <div className="max-w-xl w-full bg-white p-7 sm:p-10 rounded-3xl border border-slate-200/90 text-center space-y-5 shadow-sm">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#071A36]">
+            {isAr ? "تفاصيل المشروع غير متاحة مؤقتاً" : "Project Details Temporarily Unavailable"}
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            {isAr
+              ? "يتم تحديث بيانات المشاريع حالياً. يمكنك تصفح عملائنا أو التواصل معنا مباشرة."
+              : "Project details are currently updating. You can explore our clients page or reach out directly."}
+          </p>
+          <div className="flex flex-col sm:flex-row justify-center gap-3">
+            <Link
+              href={localePath(locale, "/clients")}
+              className="py-3 px-6 rounded-xl font-bold text-sm text-white brand-gradient-bg shadow-md"
+            >
+              {isAr ? "شركاء النجاح" : "Our Clients"}
+            </Link>
+            <Link
+              href={localePath(locale, "/contact")}
+              className="py-3 px-6 rounded-xl font-bold text-sm text-slate-700 bg-slate-100 hover:bg-slate-200"
+            >
+              {isAr ? "تواصل معنا" : "Contact Us"}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!projectRow) {
     notFound();
   }
 
-  // Get related projects
-  const relatedProjects = await prisma.project.findMany({
-    where: {
-      isPublished: true,
-      id: { not: project.id },
-      ...(project.serviceId ? { serviceId: project.serviceId } : {}),
-    },
-    take: 3,
-    include: {
-      service: true,
-    },
-  });
+  const project = {
+    ...projectRow,
+    service: projectRow.serviceId ? serviceById.get(projectRow.serviceId) || null : null,
+  };
+
+  const relatedProjects = snapshot.projects
+    .filter(
+      (p) =>
+        p.id !== project.id &&
+        (!project.serviceId || p.serviceId === project.serviceId)
+    )
+    .slice(0, 3)
+    .map((p) => ({
+      ...p,
+      service: p.serviceId ? serviceById.get(p.serviceId) || null : null,
+    }));
 
   // Parse gallery if present
   let gallery: string[] = [];
@@ -119,7 +152,7 @@ export default async function ProjectDetailPage({ params }: PageProps) {
       "@type": "Organization",
       name: "New Visions Marketing Agency",
     },
-    datePublished: project.createdAt.toISOString(),
+    datePublished: project.createdAt,
   };
 
   const title = isAr ? project.title_ar : project.title_en;
@@ -136,12 +169,9 @@ export default async function ProjectDetailPage({ params }: PageProps) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <JsonLd data={jsonLd} />
 
-      <div className="relative min-h-screen bg-slate-50/50 pt-28 pb-24 overflow-x-clip w-full max-w-full">
+      <div className="relative min-h-screen bg-slate-50/50 pt-10 sm:pt-14 pb-14 sm:pb-16 overflow-x-clip w-full max-w-full">
         {/* Ambient decorative blurs */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
           <div className="absolute top-24 start-10 w-96 h-96 bg-[#18B7E0]/10 rounded-full blur-3xl" />

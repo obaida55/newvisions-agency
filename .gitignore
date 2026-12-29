@@ -35,6 +35,9 @@ deploy.zip
 *.tar.gz
 
 # Local database & temporary env files
+# backups & local snapshots
+backups/
+.data/
 *.db
 *.db-journal
 prisma/dev.db

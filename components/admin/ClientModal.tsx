@@ -21,10 +21,12 @@ export interface ClientCategoryOption {
   _count?: { clients: number };
 }
 
+import { isBlobUrl } from "@/lib/security";
+
 interface ClientModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (snapshotWarning?: string) => void;
   clientToEdit?: any;
   categories: ClientCategoryOption[];
   onCategoryCreated: (cat: ClientCategoryOption) => void;
@@ -137,6 +139,7 @@ export default function ClientModal({
     try {
       const uploadData = new FormData();
       uploadData.append("file", file);
+      uploadData.append("kind", "client");
 
       const res = await fetch("/api/admin/upload", {
         method: "POST",
@@ -227,7 +230,7 @@ export default function ClientModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "فشل حفظ بيانات العميل");
 
-      onSuccess();
+      onSuccess(data.snapshotWarning);
 
       if (andAddAnother && !isEdit) {
         setLogoUrl("");
@@ -365,7 +368,7 @@ export default function ClientModal({
                     src={logoUrl}
                     alt="Client Logo"
                     fill
-                    unoptimized={logoUrl.startsWith("data:")}
+                    unoptimized={isBlobUrl(logoUrl) || logoUrl.startsWith("data:")}
                     className="object-contain p-1"
                   />
                 </div>
@@ -422,7 +425,7 @@ export default function ClientModal({
                         اضغط لرفع صورة العميل أو اسحبها هنا
                       </span>
                       <span className="text-[11px] text-slate-400 block mt-0.5">
-                        يدعم صيغ PNG و WEBP و JPG و SVG حتى 10 ميجابايت
+                        يدعم صيغ PNG و WEBP و JPG و GIF حتى 10 ميجابايت (يُحفظ كـ WebP بحد أقصى 400px على Blob)
                       </span>
                     </div>
                   </div>
@@ -433,7 +436,7 @@ export default function ClientModal({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) handleFileUpload(file);

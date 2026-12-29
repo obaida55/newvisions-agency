@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 interface Params {
@@ -9,10 +11,8 @@ interface Params {
 
 export async function GET(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const projectId = parseInt(id, 10);
@@ -38,10 +38,8 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const projectId = parseInt(id, 10);
@@ -50,6 +48,17 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const body = await req.json();
+    const badField = findDataUrlField({
+      thumbnail: body.thumbnail,
+      ogImage: body.ogImage,
+      galleryJson: body.galleryJson,
+    });
+    if (badField) {
+      return NextResponse.json(
+        { error: `ممنوع حفظ صور data URL في الحقل (${badField}). ارفع الصورة عبر Vercel Blob أولاً.` },
+        { status: 400 }
+      );
+    }
     const {
       slug,
       title_ar,
@@ -111,13 +120,26 @@ export async function PUT(req: NextRequest, { params }: Params) {
       },
     });
 
-    revalidatePath("/ar/projects");
-    revalidatePath("/en/projects");
-    revalidatePath(`/ar/projects/${updated.slug}`);
-    revalidatePath(`/en/projects/${updated.slug}`);
-    revalidatePath("/", "layout");
+    try {
+      revalidatePath("/admin/projects");
+    } catch {}
 
-    return NextResponse.json(updated);
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/projects",
+      "/ar/projects",
+      `/projects/${updated.slug}`,
+      `/ar/projects/${updated.slug}`,
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      ...updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error updating project:", error);
     return NextResponse.json({ error: "Failed to update project" }, { status: 500 });
@@ -126,10 +148,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const projectId = parseInt(id, 10);
@@ -144,12 +164,23 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     try {
       revalidatePath("/admin/projects");
       revalidatePath("/admin");
-      revalidatePath("/ar/projects");
-      revalidatePath("/en/projects");
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json({ success: true, deleted: projectId });
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/projects",
+      "/ar/projects",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      deleted: projectId,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error deleting project:", error);
     return NextResponse.json({ error: "Failed to delete project" }, { status: 500 });

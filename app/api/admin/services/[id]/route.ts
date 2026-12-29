@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { requireAdminAuth } from "@/lib/auth";
+import { findDataUrlField } from "@/lib/security";
+import { publishSnapshotAndRevalidate } from "@/lib/snapshot";
 import { revalidatePath } from "next/cache";
 
 interface Params {
@@ -9,10 +11,8 @@ interface Params {
 
 export async function GET(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const serviceId = parseInt(id, 10);
@@ -37,10 +37,8 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const isAuth = await isAuthenticated(req);
-    if (!isAuth) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireAdminAuth(req, ["ADMIN", "EDITOR", "SEO_SPECIALIST"]);
+    if (auth.response) return auth.response;
 
     const { id } = await params;
     const serviceId = parseInt(id, 10);
@@ -49,6 +47,13 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
 
     const body = await req.json();
+    const badField = findDataUrlField({ ogImage: body.ogImage });
+    if (badField) {
+      return NextResponse.json(
+        { error: "ممنوع حفظ صور data URL في قاعدة البيانات. ارفع الصورة عبر Vercel Blob أولاً." },
+        { status: 400 }
+      );
+    }
     const {
       title_ar,
       title_en,
@@ -104,14 +109,27 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     try {
       revalidatePath("/admin/services");
-      revalidatePath("/services");
-      revalidatePath("/ar/services");
-      revalidatePath(`/services/${updated.slug}`);
-      revalidatePath(`/ar/services/${updated.slug}`);
-      revalidatePath("/", "layout");
     } catch {}
 
-    return NextResponse.json(updated);
+    const snap = await publishSnapshotAndRevalidate([
+      "/",
+      "/ar",
+      "/services",
+      "/ar/services",
+      `/services/${updated.slug}`,
+      `/ar/services/${updated.slug}`,
+      "/request-service",
+      "/ar/request-service",
+      "/sitemap.xml",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]);
+
+    return NextResponse.json({
+      ...updated,
+      snapshotUpdated: snap.snapshotUpdated,
+      snapshotWarning: snap.snapshotWarning,
+    });
   } catch (error) {
     console.error("Error updating service:", error);
     return NextResponse.json({ error: "Failed to update service" }, { status: 500 });

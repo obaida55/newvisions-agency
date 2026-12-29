@@ -2,7 +2,8 @@ import React from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
+import { getSiteSnapshot } from "@/lib/snapshot";
+import JsonLd from "@/components/seo/JsonLd";
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,9 +36,8 @@ export async function generateMetadata({
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  const article = await prisma.article.findUnique({
-    where: { slug },
-  });
+  const snapshot = await getSiteSnapshot();
+  const article = snapshot.articles.find((a) => a.slug === slug) || null;
 
   if (!article) return { title: "Article Not Found" };
 
@@ -62,7 +62,7 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      images: [article.featuredImage || "/assets/images/logo-transparent.webp"],
+      images: [article.featuredImage || "/assets/images/og-cover.webp"],
     },
   };
 }
@@ -72,26 +72,54 @@ export default async function ArticleDetailPage({ params }: PageProps) {
   const locale: Locale = rawLocale === "en" ? "en" : "ar";
   const isAr = locale === "ar";
 
-  const article = await prisma.article.findUnique({
-    where: { slug },
-    include: {
-      service: true,
-    },
-  });
+  const snapshot = await getSiteSnapshot();
+  const serviceById = new Map(snapshot.services.map((s) => [s.id, s]));
+  const articleRow = snapshot.articles.find((a) => a.slug === slug) || null;
+  const snapshotUnavailable = !snapshot.generatedAt && snapshot.articles.length === 0;
 
-  if (!article || !article.isPublished) {
+  if (!articleRow && snapshotUnavailable) {
+    return (
+      <div className="relative min-h-[60vh] py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-slate-50/50 flex items-center justify-center">
+        <div className="max-w-xl w-full bg-white p-7 sm:p-10 rounded-3xl border border-slate-200/90 text-center space-y-5 shadow-sm">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#071A36]">
+            {isAr ? "المقال غير متاح مؤقتاً" : "Article Temporarily Unavailable"}
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            {isAr
+              ? "يتم تحديث محتوى المقالات حالياً. يمكنك العودة لصفحة المقالات أو التواصل معنا."
+              : "Articles are currently updating. You can return to the articles hub or contact us."}
+          </p>
+          <div className="flex flex-col sm:flex-row justify-center gap-3">
+            <Link
+              href={localePath(locale, "/articles")}
+              className="py-3 px-6 rounded-xl font-bold text-sm text-white brand-gradient-bg shadow-md"
+            >
+              {isAr ? "العودة للمقالات" : "Back to Articles"}
+            </Link>
+            <Link
+              href={localePath(locale, "/contact")}
+              className="py-3 px-6 rounded-xl font-bold text-sm text-slate-700 bg-slate-100 hover:bg-slate-200"
+            >
+              {isAr ? "تواصل معنا" : "Contact Us"}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!articleRow) {
     notFound();
   }
 
-  // Related articles
-  const relatedArticles = await prisma.article.findMany({
-    where: {
-      isPublished: true,
-      id: { not: article.id },
-    },
-    take: 3,
-    orderBy: { createdAt: "desc" },
-  });
+  const article = {
+    ...articleRow,
+    service: articleRow.serviceId ? serviceById.get(articleRow.serviceId) || null : null,
+  };
+
+  const relatedArticles = snapshot.articles
+    .filter((a) => a.id !== article.id)
+    .slice(0, 3);
 
   // FAQs parsing
   let faqs: { question: string; answer: string }[] = [];
@@ -104,11 +132,11 @@ export default async function ArticleDetailPage({ params }: PageProps) {
     }
   }
 
-  const title = isAr ? article.title_ar : article.title_en;
-  const content = isAr ? article.content_ar : article.content_en;
-  const category = isAr ? article.category_ar : article.category_en;
-  const tldr = isAr ? article.tldr_ar : article.tldr_en;
-  const author = isAr ? article.author_ar : article.author_en;
+  const title: string = isAr ? article.title_ar : article.title_en;
+  const content: string = isAr ? article.content_ar : article.content_en;
+  const category: string = isAr ? article.category_ar : article.category_en;
+  const tldr: string | null = isAr ? article.tldr_ar : article.tldr_en;
+  const author: string = isAr ? article.author_ar : article.author_en;
 
   const formattedDate = new Date(article.createdAt).toLocaleDateString(
     isAr ? "ar-EG" : "en-US",
@@ -191,8 +219,8 @@ export default async function ArticleDetailPage({ params }: PageProps) {
         headline: title,
         description: tldr || title,
         image: article.featuredImage,
-        datePublished: article.createdAt.toISOString(),
-        dateModified: article.updatedAt.toISOString(),
+        datePublished: article.createdAt,
+        dateModified: article.updatedAt,
         author: {
           "@type": "Person",
           name: author,
@@ -226,12 +254,9 @@ export default async function ArticleDetailPage({ params }: PageProps) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <JsonLd data={jsonLd} />
 
-      <div className="relative min-h-screen bg-slate-50/50 pt-28 pb-24 overflow-x-clip w-full max-w-full">
+      <div className="relative min-h-screen bg-slate-50/50 pt-10 sm:pt-14 pb-14 sm:pb-16 overflow-x-clip w-full max-w-full">
         {/* Ambient background glows */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
           <div className="absolute top-24 start-10 w-96 h-96 bg-[#18B7E0]/10 rounded-full blur-3xl" />
