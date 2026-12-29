@@ -50,17 +50,28 @@ export default async function RequestServicePage({
   const { service: initialServiceSlug } = await searchParams;
   const isAr = locale === "ar";
 
-  // Fetch 6 core services from Prisma
-  const services = await prisma.service.findMany({
-    where: { isPublished: true },
-    orderBy: { displayOrder: "asc" },
-    select: {
-      slug: true,
-      title_ar: true,
-      title_en: true,
-      icon: true,
-    },
-  });
+  // Fetch 6 core services from Prisma (safe fallback if DB is temporarily unreachable)
+  let services: Array<{
+    slug: string;
+    title_ar: string;
+    title_en: string;
+    icon: string;
+  }> = [];
+
+  try {
+    services = await prisma.service.findMany({
+      where: { isPublished: true },
+      orderBy: { displayOrder: "asc" },
+      select: {
+        slug: true,
+        title_ar: true,
+        title_en: true,
+        icon: true,
+      },
+    });
+  } catch (err) {
+    console.warn("[RequestServicePage DB Fallback]:", err);
+  }
 
   const formattedServices = services.map((s) => ({
     slug: s.slug,

@@ -1,19 +1,28 @@
 import { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://newvisions-agency.com";
 
-  const [services, articles] = await Promise.all([
-    prisma.service.findMany({
-      where: { isPublished: true },
-      select: { slug: true, updatedAt: true },
-    }),
-    prisma.article.findMany({
-      where: { isPublished: true },
-      select: { slug: true, updatedAt: true },
-    }),
-  ]);
+  let services: Array<{ slug: string; updatedAt: Date }> = [];
+  let articles: Array<{ slug: string; updatedAt: Date }> = [];
+
+  try {
+    [services, articles] = await Promise.all([
+      prisma.service.findMany({
+        where: { isPublished: true },
+        select: { slug: true, updatedAt: true },
+      }),
+      prisma.article.findMany({
+        where: { isPublished: true },
+        select: { slug: true, updatedAt: true },
+      }),
+    ]);
+  } catch (err) {
+    console.warn("[sitemap DB fallback]:", err);
+  }
 
   const coreRoutes = [
     { path: "", priority: 1.0, changeFrequency: "daily" as const },

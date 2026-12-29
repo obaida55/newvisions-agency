@@ -24,16 +24,23 @@ interface PageProps {
   params: Promise<{ locale: string; slug: string }>;
 }
 
+export const revalidate = 3600;
+
 export async function generateStaticParams() {
-  const services = await prisma.service.findMany({ select: { slug: true } });
-  const params: { locale: string; slug: string }[] = [];
+  try {
+    const services = await prisma.service.findMany({ select: { slug: true } });
+    const params: { locale: string; slug: string }[] = [];
 
-  for (const s of services) {
-    params.push({ locale: "ar", slug: s.slug });
-    params.push({ locale: "en", slug: s.slug });
+    for (const s of services) {
+      params.push({ locale: "ar", slug: s.slug });
+      params.push({ locale: "en", slug: s.slug });
+    }
+
+    return params;
+  } catch (err) {
+    console.warn("[services/[slug] generateStaticParams fallback]:", err);
+    return [];
   }
-
-  return params;
 }
 
 export async function generateMetadata({
